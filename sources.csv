@@ -1,0 +1,12 @@
+nom,type,region,acces,conditions,notes
+Ouest-France,PQR,Bretagne / Pays de la Loire / Normandie,https://www.ouest-france.fr/rss/une (RSS),A RELIRE : mentions légales / CGU ouest-france.fr ; usage non commercial avec lien vers l'article supposé,A VERIFIER A LA MAIN : flux ouvert + un item regardé ; fréquence attendue : plusieurs items par heure
+La Voix du Nord,PQR,Hauts-de-France,https://www.lavoixdunord.fr/rss (RSS),A RELIRE : CGU lavoixdunord.fr,A VERIFIER A LA MAIN : adresse du flux non confirmée
+Sud Ouest,PQR,Nouvelle-Aquitaine,https://www.sudouest.fr/rss.xml (RSS),A RELIRE : CGU sudouest.fr,A VERIFIER A LA MAIN : adresse du flux non confirmée
+Le Télégramme,PQR,Bretagne,https://www.letelegramme.fr/rss.xml (RSS),A RELIRE : CGU letelegramme.fr,A VERIFIER A LA MAIN : flux ouvert + un item regardé
+La Dépêche du Midi,PQR,Occitanie,https://www.ladepeche.fr/rss.xml (RSS),A RELIRE : CGU ladepeche.fr,A VERIFIER A LA MAIN : flux ouvert + un item regardé
+Le Progrès,PQR,Auvergne-Rhône-Alpes,https://www.leprogres.fr/rss (RSS),A RELIRE : CGU leprogres.fr (groupe EBRA),A VERIFIER A LA MAIN : source de secours
+Le Monde,PQN,National,https://www.lemonde.fr/rss/une.xml (RSS),A RELIRE : page « flux RSS » et CGU lemonde.fr ; usage personnel non commercial avec lien vers l'article supposé,A VERIFIER A LA MAIN : flux ouvert + un item regardé ; articles abonnés présents dans le flux
+Libération,PQN,National,https://www.liberation.fr/arc/outboundfeeds/rss-all/?outputType=xml (RSS),A RELIRE : CGU liberation.fr,A VERIFIER A LA MAIN : flux ouvert + un item regardé
+Le Figaro,PQN,National,https://www.lefigaro.fr/rss/figaro_actualites.xml (RSS),A RELIRE : CGU lefigaro.fr,A VERIFIER A LA MAIN : flux ouvert + un item regardé
+Les Échos,PQN,National,https://syndication.lesechos.fr/rss/rss_une.xml (RSS),A RELIRE : CGU lesechos.fr,A VERIFIER A LA MAIN : flux ouvert + un item regardé ; contenus surtout économiques
+La Croix,PQN,National,https://www.la-croix.com (flux RSS à trouver),A RELIRE : CGU la-croix.com,A VERIFIER A LA MAIN : adresse du flux à trouver ; source de secours
