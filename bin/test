@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Lance les contrôles de la CI dans un conteneur : ruff (lint + format), mypy (types) et pytest,
+# avec un PostgreSQL jetable pour les tests d'intégration. Seul Docker est nécessaire.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+code=0
+docker compose --profile test run --rm --build tests "$@" || code=$?
+docker compose --profile test stop postgres-test >/dev/null 2>&1 || true
+docker compose --profile test rm --force postgres-test >/dev/null 2>&1 || true
+exit "$code"

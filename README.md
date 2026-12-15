@@ -1,5 +1,7 @@
 # La gazette
 
+[![CI](https://github.com/takhanhvy/m2ops-la-gazette/actions/workflows/ci.yml/badge.svg)](https://github.com/takhanhvy/m2ops-la-gazette/actions/workflows/ci.yml)
+
 Pipeline MLOps/DataOps qui lit chaque matin les flux RSS de la presse régionale et nationale, regroupe les articles par thèmes et publie l'édition du jour à 7 h sans intervention humaine.
 
 Projet M2Ops · M2 Data Engineering & IA (Efrei) · groupe M2-DE3.
@@ -25,7 +27,66 @@ Chaque matin à 7 h, publier automatiquement une édition qui résume les thème
 - [Architecture](docs/architecture.md)
 - [Veille technologique](docs/veille.md)
 - [Sources de presse](sources.csv)
+- [Stratégie CI/CD](docs/ci-cd.md)
+- [Contribuer](CONTRIBUTING.md)
 
 ## Lancer le projet
 
-À venir au TD 2 : deux commandes suffiront.
+Il faut seulement Git et Docker (Docker Desktop sous Windows ou macOS). Sous Windows, lancer les scripts `bin/` dans **Git Bash**.
+
+```bash
+git clone https://github.com/takhanhvy/m2ops-la-gazette.git && cd m2ops-la-gazette
+bin/dev
+```
+
+`bin/dev` lance `docker compose up --build`, qui :
+1. démarre PostgreSQL 16 avec le schéma de `db/init/` ;
+2. construit l'image et charge `sources.csv` dans la table `sources` (`gazette-1 exited with code 0`) ;
+3. lit une première source (Le Monde) et écrit ses items dans `data/premiere-source.json` (`premiere-source-1 exited with code 0`).
+
+PostgreSQL reste ensuite disponible sur `localhost:5432`. `Ctrl+C` arrête tout ; `docker compose down -v` repart de zéro. Une autre source : `GAZETTE_SOURCE="Sud Ouest" bin/dev`. Les valeurs par défaut suffisent en local ; pour les changer, copier `.env.example` en `.env` (jamais commité).
+
+## Tester
+
+```bash
+bin/test
+```
+
+Lance dans un conteneur les mêmes contrôles que la CI : `ruff` (lint et mise en forme), `mypy` (types) et `pytest` (tests unitaires et tests d'intégration sur un PostgreSQL jetable). Seul Docker est nécessaire.
+
+## Développer
+
+Pour coder avec son éditeur, il faut Python 3.12. Les dépendances sont figées dans `requirements.txt` (application) et `requirements-dev.txt` (tests et lint).
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate                          # Windows (macOS/Linux : source .venv/bin/activate)
+pip install -r requirements-dev.txt -e .         # dépendances + notre code en mode éditable
+ruff check . && ruff format .                    # lint et mise en forme
+mypy                                             # vérification des types (src/)
+pytest                                           # tests (ceux qui demandent PostgreSQL sont sautés sans DATABASE_URL)
+gazette check-sources                            # valide sources.csv
+gazette fetch --source "Le Monde"                # lit une source -> data/le-monde.json
+```
+
+Pour ajouter une dépendance : l'écrire avec sa version exacte dans `requirements.txt` (ou `requirements-dev.txt` pour un outil de dev), et dans `dependencies` de `pyproject.toml` sans version figée.
+
+Arborescence :
+
+```
+src/gazette/      code Python (cli.py = commandes `gazette ...`, collecte.py = lecture d'un flux)
+tests/            tests pytest ; tests/fixtures/ = flux enregistrés pour les tests
+docs/             cadrage, architecture, veille, stratégie CI/CD
+infra/            infrastructure en code (déploiement, supervision, Terraform à venir)
+db/init/          schéma SQL appliqué au premier démarrage de PostgreSQL
+bin/dev, bin/test lancer le projet, lancer les tests
+docker-compose.yml, Dockerfile, .github/workflows/ci.yml
+```
+
+## Contribuer
+
+Une branche par sujet, une pull request relue avant de merger dans `main`, une CI verte obligatoire. Les conventions (nommage, commits, qui merge) sont dans [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Intégration continue
+
+À chaque push sur `main` et à chaque pull request, GitHub Actions enchaîne **lint** (`ruff`, `mypy`) → **tests** (`pytest` contre un vrai PostgreSQL) → **build** de l'image Docker et test de fumée. Sur `main`, l'image est publiée sur GHCR (`ghcr.io/takhanhvy/m2ops-la-gazette`) avec un tag qui dit d'où elle vient, `AAAAMMJJHHMMSS-sha` (par ex. `20261214154702-3f9c2a1`), et `latest`. Détails : [docs/ci-cd.md](docs/ci-cd.md).

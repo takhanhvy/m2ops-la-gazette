@@ -7,7 +7,7 @@ Elle justifie la stack retenue dans [cadrage.md](cadrage.md).
 
 | Option | Comment | Limites |
 |---|---|---|
-| **Flux RSS/Atom des éditeurs** | `httpx` + `feedparser`, 1 requête par flux et par heure | extrait parfois vide ou tronqué ; adresses qui changent sans prévenir ; certains flux limités à 20-50 items |
+| **Flux RSS/Atom des éditeurs** | `httpx` + `feedparser`, 1 requête par flux toutes les 30 min | extrait parfois vide ou tronqué ; adresses qui changent sans prévenir ; certains flux limités à 20-50 items |
 | Agrégateurs (Google News RSS, NewsAPI) | une seule API pour tous les titres | conditions d'usage restrictives ou payantes ; on dépend d'un intermédiaire ; provenance moins nette |
 | Scraping HTML | parser les pages d'accueil | **interdit par le projet**, fragile, souvent contraire aux CGU |
 
@@ -27,7 +27,7 @@ Pièges : fuseaux horaires des dates (`pubDate` en RFC 822, parfois sans fuseau)
 
 Relancer : chaque job est idempotent (rejouer une collecte ou une édition ne crée pas de doublon), et un `make rerun JOB=... DATE=...` est documenté dans le runbook.
 
-**Reco** : Airflow auto-hébergé sur la VM, déjà connu de l'équipe. Deux DAG : collecte et nettoyage toutes les heures, chaîne du matin (thèmes, édition, contrôles, publication). Tâches idempotentes, alerte dead man's switch si l'édition n'est pas sortie à 7 h 05.
+**Reco** : Airflow auto-hébergé sur la VM, déjà connu de l'équipe. Deux DAG : collecte et nettoyage toutes les 30 min, chaîne du matin (thèmes, édition, contrôles, publication). Tâches idempotentes, alerte dead man's switch si l'édition n'est pas sortie à 7 h 05.
 
 ## 3. Stocker le brut et le propre
 

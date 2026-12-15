@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Lance l'environnement de dev : PostgreSQL, chargement de sources.csv, lecture d'une première source.
+# Résultat : data/premiere-source.json. Ctrl+C pour arrêter ; `docker compose down -v` pour tout effacer.
+# Les options sont transmises à `docker compose up`, par ex. `bin/dev -d` pour lancer en arrière-plan.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p data
+HOST_UID="$(id -u)" HOST_GID="$(id -g)"
+export HOST_UID HOST_GID
+docker compose up --build "$@"

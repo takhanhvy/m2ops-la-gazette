@@ -1,0 +1,79 @@
+# Environnement de dev décrit en code : `bin/dev` (ou `docker compose up --build`).
+# Les valeurs par défaut suffisent en local ; en production elles viennent d'un .env (non versionné).
+
+x-db-url: &db-url postgresql://${POSTGRES_USER:-gazette}:${POSTGRES_PASSWORD:-gazette_dev}@postgres:5432/${POSTGRES_DB:-gazette}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gazette}
+      POSTGRES_USER: ${POSTGRES_USER:-gazette}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gazette_dev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Job ponctuel : valide sources.csv et le charge dans la table sources, puis s'arrête.
+  gazette:
+    build: .
+    image: ${GAZETTE_IMAGE:-ghcr.io/takhanhvy/m2ops-la-gazette:latest}
+    command: ["load-sources"]
+    environment:
+      DATABASE_URL: *db-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Job ponctuel : lit une première source et écrit ses items dans ./data/premiere-source.json.
+  premiere-source:
+    image: ${GAZETTE_IMAGE:-ghcr.io/takhanhvy/m2ops-la-gazette:latest}
+    command: ["fetch", "--source", "${GAZETTE_SOURCE:-Le Monde}", "--out", "/app/data/premiere-source.json"]
+    # Écrit dans ./data avec l'utilisateur de la machine hôte (évite les fichiers appartenant à root sous Linux).
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      gazette:
+        condition: service_completed_successfully
+
+  # Contrôles de la CI (lint, types, pytest) dans un conteneur : `bin/test`.
+  # Profil « test » : ces deux services ne démarrent pas avec `docker compose up`.
+  tests:
+    profiles: ["test"]
+    build:
+      context: .
+      target: test
+    image: la-gazette-tests:local
+    environment:
+      DATABASE_URL: postgresql://gazette:gazette_test@postgres-test:5432/gazette_test
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+
+  # Base jetable pour les tests d'intégration (en mémoire, ne touche pas la base de dev).
+  postgres-test:
+    profiles: ["test"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: gazette_test
+      POSTGRES_USER: gazette
+      POSTGRES_PASSWORD: gazette_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gazette -d gazette_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:

@@ -14,7 +14,7 @@ flowchart LR
     subgraph AZ["Azure for Students · région Danemark · créé par Terraform"]
     BLOB[("Azure Blob Storage<br/>sauvegardes + état Terraform")]
     subgraph SERVEUR["VM Linux Azure · Docker Compose (nos postes en dev)"]
-        ORDO["Apache Airflow<br/>scheduler + webserver<br/>DAG horaire, DAG du matin"]
+        ORDO["Apache Airflow<br/>scheduler + webserver<br/>DAG collecte /30 min, DAG du matin"]
 
         COL["1 · Collecte<br/>feedparser + httpx<br/>ETag, reprise, politesse"]
         NET["3 · Nettoyage et qualité<br/>règles d'exclusion,<br/>dédoublonnage, rapport"]
@@ -82,7 +82,7 @@ flowchart LR
 
 | De | Vers | Quoi | Quand |
 |---|---|---|---|
-| Flux RSS | Collecte | titre, extrait (chapô), lien, date de publication, catégorie si présente | toutes les heures |
+| Flux RSS | Collecte | titre, extrait (chapô), lien, date de publication, catégorie si présente | toutes les 30 min |
 | Collecte | `articles_bruts` | l'item tel que reçu (JSON), source, date de collecte, empreinte pour le dédoublonnage | à chaque collecte |
 | `articles_bruts` | Nettoyage | items pas encore traités | après chaque collecte |
 | Nettoyage | `articles_propres` | texte normalisé (titre + extrait), langue, date UTC, motif d'exclusion le cas échéant | après chaque collecte |

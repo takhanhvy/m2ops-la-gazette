@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Extrait au format du flux https://www.lemonde.fr/rss/en_continu.xml (RSS 2.0).
+     Contenu fictif : à remplacer par un vrai enregistrement avec
+     `gazette fetch --source "Le Monde" --brut tests/fixtures/le_monde.xml` (garder 3-4 items). -->
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Le Monde.fr - Actualités et Infos en France et dans le monde</title>
+    <link>https://www.lemonde.fr</link>
+    <description>Le Monde.fr - 1er site d'information.</description>
+    <language>fr</language>
+    <item>
+      <title><![CDATA[Le budget 2027 adopté en première lecture à l'Assemblée]]></title>
+      <pubDate>Mon, 14 Dec 2026 15:02:11 +0100</pubDate>
+      <description><![CDATA[Les députés ont voté le texte par 289 voix contre 251, après <b>trois semaines</b> de débats.]]></description>
+      <guid isPermaLink="true">https://www.lemonde.fr/politique/article/2026/12/14/le-budget-2027-adopte_1234567_823448.html</guid>
+      <link>https://www.lemonde.fr/politique/article/2026/12/14/le-budget-2027-adopte_1234567_823448.html?utm_source=rss&amp;utm_medium=flux&amp;xtor=RSS-3208</link>
+      <category>Politique</category>
+      <media:content url="https://img.lemde.fr/exemple.jpg" width="644" height="322"/>
+    </item>
+    <item>
+      <title><![CDATA[Tempête : 40 000 foyers privés d&#8217;électricité en Bretagne]]></title>
+      <pubDate>Mon, 14 Dec 2026 13:45:00 +0100</pubDate>
+      <description><![CDATA[Les rafales ont atteint 130&nbsp;km/h sur le littoral.]]></description>
+      <guid isPermaLink="true">https://www.lemonde.fr/planete/article/2026/12/14/tempete-bretagne_1234568_3244.html</guid>
+      <link>https://www.lemonde.fr/planete/article/2026/12/14/tempete-bretagne_1234568_3244.html</link>
+      <category>Planète</category>
+    </item>
+    <item>
+      <title><![CDATA[Ligue des champions : le PSG qualifié pour les huitièmes]]></title>
+      <pubDate>Mon, 14 Dec 2026 00:12:30 +0100</pubDate>
+      <description><![CDATA[Article réservé aux abonnés. Victoire 2-0 au Parc des Princes.]]></description>
+      <guid isPermaLink="true">https://www.lemonde.fr/sport/article/2026/12/14/psg-huitiemes_1234569_3242.html</guid>
+      <link>https://www.lemonde.fr/sport/article/2026/12/14/psg-huitiemes_1234569_3242.html</link>
+    </item>
+    <item>
+      <title></title>
+      <description><![CDATA[Item sans titre : doit être ignoré.]]></description>
+      <link>https://www.lemonde.fr/article-sans-titre.html</link>
+    </item>
+  </channel>
+</rss>

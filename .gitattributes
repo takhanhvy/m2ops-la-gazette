@@ -1,0 +1,3 @@
+# Les scripts shell doivent garder des fins de ligne Unix, même extraits sous Windows.
+bin/* text eol=lf
+*.sh text eol=lf

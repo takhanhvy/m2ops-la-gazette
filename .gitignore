@@ -5,3 +5,7 @@ __pycache__/
 mlruns/
 .pytest_cache/
 .ruff_cache/
+.coverage
+pytest-report.xml
+.mypy_cache/
+data/

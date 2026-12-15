@@ -28,10 +28,10 @@ Le vrai produit n'est pas la page, c'est la preuve qu'elle sort **tous les matin
 
 | Contrainte | Conséquence pour nous |
 |---|---|
-| Conditions des éditeurs | relues et notées dans `sources.csv` ; lien systématique vers l'article ; collecte polie (User-Agent identifié, 1 requête / flux / heure, `ETag` / `If-Modified-Since`, respect de `robots.txt`) |
+| Conditions des éditeurs | relues et notées dans `sources.csv` ; lien systématique vers l'article ; collecte polie (User-Agent identifié, 1 requête par flux toutes les 30 min, `ETag` / `If-Modified-Since`, respect de `robots.txt`) |
 | Budget : abonnement Azure for Students (crédit limité) | une seule VM, pas de services managés payants (PostgreSQL managé, ACR, Fabric) ; alerte budgétaire Azure ; outils open source auto-hébergés ; nos postes jusqu'à la mise en production sur Azure |
 | Région Azure imposée par l'abonnement | Danemark (à confirmer au premier `terraform apply`) |
-| 7 h, < 24 h | collecte horaire, chaîne du matin calée à rebours depuis 7 h, contrôles avant publication |
+| 7 h, < 24 h | collecte toutes les 30 min (certains flux ne couvrent qu’une à deux heures), chaîne du matin calée à rebours depuis 7 h, contrôles avant publication |
 | Infra en code dès le TD 2 | Terraform pour Azure, Docker Compose pour les services ; rien de cliqué dans le portail Azure ni sur la VM |
 | Une équipe de 3 ou 4 | nous sommes 2 : il faut trouver un troisième membre (voir risques) |
 
@@ -41,9 +41,9 @@ Détail des options et de leurs limites : [veille.md](veille.md). Schéma : [arc
 
 | Brique | Retenu | Alternatives écartées, et pourquoi |
 |---|---|---|
-| Langage | Python 3.12, `uv` | Go (écosystème ML pauvre) ; R (peu fait pour l'exploitation) |
+| Langage | Python 3.12, `pip` + `requirements.txt` aux versions figées | Go (écosystème ML pauvre) ; R (peu fait pour l'exploitation) |
 | Collecte | flux RSS/Atom, `httpx` + `feedparser` | scraping HTML (interdit, fragile) ; API d'agrégateurs type NewsAPI (payantes, conditions floues) |
-| Ordonnancement | Apache Airflow 2 (LocalExecutor) en conteneurs : un DAG horaire de collecte et nettoyage, un DAG du matin thèmes puis édition ; tâches idempotentes | cron / supercronic (ni dépendances ni historique des runs) ; Airflow géré d'Azure Data Factory (plus de création depuis janvier 2026) ; Airflow job de Fabric (pas de métriques ni de journaux exposés, dépend d'une capacité Fabric) ; cron de GitHub Actions (retards fréquents, pas fiable pour 7 h) |
+| Ordonnancement | Apache Airflow 2 (LocalExecutor) en conteneurs : un DAG de collecte et nettoyage toutes les 30 min, un DAG du matin thèmes puis édition ; tâches idempotentes | cron / supercronic (ni dépendances ni historique des runs) ; Airflow géré d'Azure Data Factory (plus de création depuis janvier 2026) ; Airflow job de Fabric (pas de métriques ni de journaux exposés, dépend d'une capacité Fabric) ; cron de GitHub Actions (retards fréquents, pas fiable pour 7 h) |
 | Stockage | PostgreSQL 16 en conteneur sur la VM (JSONB pour le brut), sauvegardes `pg_dump` vers Azure Blob Storage | Azure Database for PostgreSQL (consomme le crédit étudiant) ; SQLite (un seul écrivain) ; Lakehouse Microsoft Fabric (surdimensionné pour quelques milliers de titres par jour, reconstruction de zéro plus difficile) |
 | Thèmes | embeddings multilingues (`sentence-transformers`) + HDBSCAN, nommage par mots-clés c-TF-IDF ; base de référence TF-IDF + k-means | LDA (mauvaise sur des textes courts) ; LLM (hors périmètre, coût) |
 | MLOps | MLflow (tracking + registre) | DVC seul (pas de registre de modèles servi) ; Weights & Biases (SaaS, données hors de chez nous) |
@@ -83,4 +83,4 @@ Chacun·e touche à tout, mais chaque brique a un·e référent·e qui la prése
 ## 7. La suite
 
 - **TD 2, le socle** : dépôt structuré, `docker compose up` qui lance PostgreSQL, première CI verte (lint, tests, build) publiant une image sur GHCR, README en deux commandes.
-- **TD 3, la collecte** : job horaire qui remplit `articles_bruts` depuis `sources.csv`, avec l'état de chaque source.
+- **TD 3, la collecte** : job toutes les 30 min qui remplit `articles_bruts` depuis `sources.csv`, avec l'état de chaque source.

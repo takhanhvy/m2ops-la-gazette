@@ -1,0 +1,4 @@
+# Dépendances de l'application, versions figées (installées dans l'image Docker).
+feedparser==6.0.14
+httpx==0.29.0
+psycopg[binary]==3.3.10
