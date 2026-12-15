@@ -28,6 +28,7 @@ Chaque matin à 7 h, publier automatiquement une édition qui résume les thème
 - [Veille technologique](docs/veille.md)
 - [Sources de presse](sources.csv)
 - [Stratégie CI/CD](docs/ci-cd.md)
+- [La collecte planifiée (Airflow)](docs/collecte.md)
 - [Contribuer](CONTRIBUTING.md)
 
 ## Lancer le projet
@@ -43,8 +44,9 @@ bin/dev
 1. démarre PostgreSQL 16 avec le schéma de `db/init/` ;
 2. construit l'image et charge `sources.csv` dans la table `sources` (`gazette-1 exited with code 0`) ;
 3. lit une première source (Le Monde) et écrit ses items dans `data/premiere-source.json` (`premiere-source-1 exited with code 0`).
+4. démarre **Airflow**, qui lance la collecte de toutes les sources actives toutes les 30 minutes vers la table `articles_bruts` ; l'état de chaque source est dans `etat_sources`. Interface : http://localhost:8080 (`admin` / `admin`). Voir [docs/collecte.md](docs/collecte.md).
 
-PostgreSQL reste ensuite disponible sur `localhost:5432`. `Ctrl+C` arrête tout ; `docker compose down -v` repart de zéro. Une autre source : `GAZETTE_SOURCE="Sud Ouest" bin/dev`. Les valeurs par défaut suffisent en local ; pour les changer, copier `.env.example` en `.env` (jamais commité).
+PostgreSQL reste disponible sur `localhost:5432` et Airflow continue de collecter. `Ctrl+C` arrête tout ; `docker compose down -v` repart de zéro. Une autre source : `GAZETTE_SOURCE="Sud Ouest" bin/dev`. Les valeurs par défaut suffisent en local ; pour les changer, copier `.env.example` en `.env` (jamais commité).
 
 ## Tester
 
@@ -67,6 +69,7 @@ mypy                                             # vérification des types (src/
 pytest                                           # tests (ceux qui demandent PostgreSQL sont sautés sans DATABASE_URL)
 gazette check-sources                            # valide sources.csv
 gazette fetch --source "Le Monde"                # lit une source -> data/le-monde.json
+gazette collect                                  # un passage de collecte (demande DATABASE_URL)
 ```
 
 Pour ajouter une dépendance : l'écrire avec sa version exacte dans `requirements.txt` (ou `requirements-dev.txt` pour un outil de dev), et dans `dependencies` de `pyproject.toml` sans version figée.
@@ -74,7 +77,9 @@ Pour ajouter une dépendance : l'écrire avec sa version exacte dans `requiremen
 Arborescence :
 
 ```
-src/gazette/      code Python (cli.py = commandes `gazette ...`, collecte.py = lecture d'un flux)
+src/gazette/      code Python (cli.py = commandes `gazette ...`, collecte.py = lecture d'un flux,
+                  collecte_planifiee.py = passage sur toutes les sources, db.py = PostgreSQL)
+airflow/          image Airflow et DAG (airflow/dags/collecte.py : collecte toutes les 30 min)
 tests/            tests pytest ; tests/fixtures/ = flux enregistrés pour les tests
 docs/             cadrage, architecture, veille, stratégie CI/CD
 infra/            infrastructure en code (déploiement, supervision, Terraform à venir)

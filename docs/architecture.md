@@ -14,7 +14,7 @@ flowchart LR
     subgraph AZ["Azure for Students · région Danemark · créé par Terraform"]
     BLOB[("Azure Blob Storage<br/>sauvegardes + état Terraform")]
     subgraph SERVEUR["VM Linux Azure · Docker Compose (nos postes en dev)"]
-        ORDO["Apache Airflow<br/>scheduler + webserver<br/>DAG collecte /30 min, DAG du matin"]
+        ORDO["Apache Airflow 3<br/>scheduler + api-server<br/>DAG collecte /30 min, DAG du matin"]
 
         COL["1 · Collecte<br/>feedparser + httpx<br/>ETag, reprise, politesse"]
         NET["3 · Nettoyage et qualité<br/>règles d'exclusion,<br/>dédoublonnage, rapport"]
@@ -24,6 +24,7 @@ flowchart LR
         subgraph PG["2 · Stockage · PostgreSQL"]
             SRC[("sources")]
             BRU[("articles_bruts")]
+            ETAT[("etat_sources<br/>+ collectes")]
             PRO[("articles_propres")]
             THD[("themes_du_jour")]
             RUNS[("runs")]
@@ -51,7 +52,7 @@ flowchart LR
     PQN -- "titre, extrait, lien, date" --> COL
     SRC -- "liste des flux actifs" --> COL
     COL -- "items tels quels + provenance" --> BRU
-    COL -- "état de chaque source" --> SRC
+    COL -- "état de chaque source" --> ETAT
     BRU --> NET
     NET -- "items normalisés, < 24 h" --> PRO
     PRO --> THE
@@ -83,7 +84,8 @@ flowchart LR
 | De | Vers | Quoi | Quand |
 |---|---|---|---|
 | Flux RSS | Collecte | titre, extrait (chapô), lien, date de publication, catégorie si présente | toutes les 30 min |
-| Collecte | `articles_bruts` | l'item tel que reçu (JSON), source, date de collecte, empreinte pour le dédoublonnage | à chaque collecte |
+| Collecte | `articles_bruts` | titre, extrait, lien, date de publication, source, date de collecte, empreinte du lien pour le dédoublonnage | à chaque collecte |
+| Collecte | `collectes`, `etat_sources` | un passage par source (statut, code HTTP, nb d'items) ; dernier état, échecs consécutifs, ETag | à chaque collecte |
 | `articles_bruts` | Nettoyage | items pas encore traités | après chaque collecte |
 | Nettoyage | `articles_propres` | texte normalisé (titre + extrait), langue, date UTC, motif d'exclusion le cas échéant | après chaque collecte |
 | `articles_propres` | Thèmes | articles des dernières 24 h | 6 h 15 |

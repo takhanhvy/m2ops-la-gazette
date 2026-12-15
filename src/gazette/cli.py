@@ -72,6 +72,35 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_collect(_args: argparse.Namespace) -> int:
+    from datetime import timedelta
+
+    from gazette import collecte_planifiee
+
+    settings = load_settings()
+    if not settings.database_url:
+        log.error("DATABASE_URL n'est pas définie")
+        return 2
+    bilan = collecte_planifiee.executer(
+        settings.database_url,
+        user_agent=settings.user_agent,
+        timeout_s=settings.timeout_s,
+        fenetre=timedelta(hours=settings.fenetre_heures),
+    )
+    log.info(
+        "collecte terminée : %d sources, %d en erreur, %d nouveaux articles",
+        bilan.sources,
+        bilan.en_erreur,
+        bilan.nouveaux,
+    )
+    # Échec du passage (tâche rouge dans Airflow) seulement si aucune source n'a répondu :
+    # une source isolée en panne se lit dans etat_sources, sans bloquer les autres.
+    if bilan.sources == 0 or bilan.en_erreur == bilan.sources:
+        log.error("aucune source collectée")
+        return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="gazette", description=__doc__)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -86,6 +115,9 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("--depuis", help="lire un flux enregistré au lieu du réseau")
     fetch.add_argument("--brut", help="enregistrer aussi le flux brut (pour créer une fixture)")
     fetch.set_defaults(func=cmd_fetch)
+    sub.add_parser(
+        "collect", help="collecte toutes les sources actives dans articles_bruts (TD 3)"
+    ).set_defaults(func=cmd_collect)
     return parser
 
 
