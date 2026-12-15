@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Flux RSS 2.0 fictif, construit sur le modèle des flux PQR observés le 14/12/2026 :
+     liens avec paramètres utm, extrait en HTML, un item très ancien, un item sans lien. -->
+<rss version="2.0">
+  <channel>
+    <title>Journal exemple - À la une</title>
+    <link>https://www.journal-exemple.fr/</link>
+    <description>Les dernières actualités</description>
+    <item>
+      <title>Tempête : 20 000 foyers privés d&#39;électricité en Bretagne</title>
+      <link>https://www.journal-exemple.fr/bretagne/tempete-20000-foyers.html?utm_source=rss&amp;utm_medium=feed#xtor=RSS-1</link>
+      <description><![CDATA[<p>Les rafales ont atteint <b>130 km/h</b> dans la nuit &amp; les coupures continuent.</p>]]></description>
+      <pubDate>Mon, 14 Dec 2026 14:30:00 +0100</pubDate>
+      <guid>https://www.journal-exemple.fr/bretagne/tempete-20000-foyers.html</guid>
+    </item>
+    <item>
+      <title>Municipales : le maire de Rennes candidat à sa succession</title>
+      <link>https://www.journal-exemple.fr/rennes/municipales.html?page=2</link>
+      <description>Il l'a annoncé ce lundi matin.</description>
+      <pubDate>Mon, 14 Dec 2026 09:05:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Les marchés de Noël ouvrent ce week-end</title>
+      <link>https://www.journal-exemple.fr/loisirs/marches-noel-2025.html</link>
+      <description>Un article de l'an dernier resté dans le flux.</description>
+      <pubDate>Fri, 28 Nov 2025 08:00:00 +0100</pubDate>
+    </item>
+    <item>
+      <title>Item sans lien, à ignorer</title>
+      <description>Pas de balise link.</description>
+    </item>
+    <item>
+      <title>En direct : suivez le conseil municipal</title>
+      <link>https://www.journal-exemple.fr/direct/conseil.html</link>
+      <description>Item sans date.</description>
+    </item>
+  </channel>
+</rss>

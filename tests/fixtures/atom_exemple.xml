@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flux Atom fictif : certaines sources publient en Atom plutôt qu'en RSS. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Quotidien exemple</title>
+  <id>urn:exemple:quotidien</id>
+  <updated>2026-12-14T15:00:00Z</updated>
+  <entry>
+    <title>Budget 2027 : l'Assemblée adopte la première partie</title>
+    <link href="https://www.quotidien-exemple.fr/politique/budget-2027"/>
+    <id>urn:exemple:1</id>
+    <updated>2026-12-14T13:45:00+01:00</updated>
+    <summary>Le vote a eu lieu tard dans la soirée.</summary>
+  </entry>
+</feed>
