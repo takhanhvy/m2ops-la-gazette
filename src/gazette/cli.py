@@ -34,6 +34,7 @@ def cmd_load_sources(_args: argparse.Namespace) -> int:
     sources = lire_sources(settings.sources_csv)
     verifier_couverture(sources)
     log.info("PostgreSQL %s joignable", db.ping(settings.database_url))
+    db.migrer(settings.database_url)  # le schéma doit exister avant de charger
     n = db.charger_sources(settings.database_url, sources)
     log.info("%d sources chargées dans la table sources", n)
     return 0
@@ -72,32 +73,84 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def _base_requise() -> str | None:
+    url = load_settings().database_url
+    if not url:
+        log.error("DATABASE_URL n'est pas définie")
+    return url
+
+
+def cmd_migrate(_args: argparse.Namespace) -> int:
+    from gazette import db
+
+    url = _base_requise()
+    if not url:
+        return 2
+    appliquees = db.migrer(url)
+    log.info("schéma à jour (%d migration(s) appliquée(s))", len(appliquees))
+    return 0
+
+
 def cmd_collect(_args: argparse.Namespace) -> int:
     from datetime import timedelta
 
     from gazette import collecte_planifiee
 
     settings = load_settings()
-    if not settings.database_url:
-        log.error("DATABASE_URL n'est pas définie")
+    url = _base_requise()
+    if not url:
         return 2
+    reglages = collecte_planifiee.Reglages(
+        fenetre=timedelta(hours=settings.fenetre_heures),
+        tentatives=settings.tentatives,
+        attente_s=settings.attente_s,
+        seuil_sommeil=settings.seuil_sommeil,
+        duree_sommeil=timedelta(hours=settings.sommeil_heures),
+    )
     bilan = collecte_planifiee.executer(
-        settings.database_url,
+        url,
+        settings.dossier_bruts,
         user_agent=settings.user_agent,
         timeout_s=settings.timeout_s,
-        fenetre=timedelta(hours=settings.fenetre_heures),
-    )
-    log.info(
-        "collecte terminée : %d sources, %d en erreur, %d nouveaux articles",
-        bilan.sources,
-        bilan.en_erreur,
-        bilan.nouveaux,
+        reglages=reglages,
     )
     # Échec du passage (tâche rouge dans Airflow) seulement si aucune source n'a répondu :
-    # une source isolée en panne se lit dans etat_sources, sans bloquer les autres.
-    if bilan.sources == 0 or bilan.en_erreur == bilan.sources:
-        log.error("aucune source collectée")
+    # une source isolée en panne se lit dans la table sources, sans bloquer les autres.
+    if bilan.interrogees and bilan.ok + bilan.inchange == 0:
+        log.error("aucune source n'a répondu")
         return 1
+    return 0
+
+
+def cmd_etat(_args: argparse.Namespace) -> int:
+    from gazette import db
+
+    url = _base_requise()
+    if not url:
+        return 2
+    entete = f"{'source':<20} {'actif':<5} {'statut':<9} {'derniere_reussite':<17} "
+    entete += f"{'echecs':>6} {'en sommeil jusqu a':<18} {'articles':>8}"
+    print(entete)
+    for nom, actif, statut, reussite, echecs, sommeil, articles in db.etat_sources(url):
+        date = reussite.strftime("%d/%m %H:%M") if reussite else "-"
+        dodo = sommeil.strftime("%d/%m %H:%M") if sommeil else "-"
+        print(
+            f"{nom!s:<20} {'oui' if actif else 'non':<5} {statut or '-'!s:<9} {date:<17} "
+            f"{echecs!s:>6} {dodo:<18} {articles!s:>8}"
+        )
+    return 0
+
+
+def cmd_reveiller(args: argparse.Namespace) -> int:
+    from gazette import db
+
+    url = _base_requise()
+    if not url:
+        return 2
+    if not db.reveiller(url, args.source):
+        log.error("source %r inconnue", args.source)
+        return 2
+    log.info("%s réveillée : elle sera collectée au prochain passage", args.source)
     return 0
 
 
@@ -115,9 +168,16 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("--depuis", help="lire un flux enregistré au lieu du réseau")
     fetch.add_argument("--brut", help="enregistrer aussi le flux brut (pour créer une fixture)")
     fetch.set_defaults(func=cmd_fetch)
+    sub.add_parser("migrate", help="applique les migrations du schéma").set_defaults(
+        func=cmd_migrate
+    )
     sub.add_parser(
         "collect", help="collecte toutes les sources actives dans articles_bruts (TD 3)"
     ).set_defaults(func=cmd_collect)
+    sub.add_parser("etat", help="affiche l'état de chaque source").set_defaults(func=cmd_etat)
+    reveil = sub.add_parser("reveiller", help="sort une source du sommeil")
+    reveil.add_argument("source", help="nom de la source dans sources.csv")
+    reveil.set_defaults(func=cmd_reveiller)
     return parser
 
 

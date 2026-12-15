@@ -22,9 +22,9 @@ flowchart LR
         LIV["5 · Livraison<br/>génération HTML (Jinja2),<br/>contrôles, archive"]
 
         subgraph PG["2 · Stockage · PostgreSQL"]
-            SRC[("sources")]
+            SRC[("sources<br/>+ état de chacune")]
             BRU[("articles_bruts")]
-            ETAT[("etat_sources<br/>+ collectes")]
+            JRN[("collectes")]
             PRO[("articles_propres")]
             THD[("themes_du_jour")]
             RUNS[("runs")]
@@ -52,7 +52,8 @@ flowchart LR
     PQN -- "titre, extrait, lien, date" --> COL
     SRC -- "liste des flux actifs" --> COL
     COL -- "items tels quels + provenance" --> BRU
-    COL -- "état de chaque source" --> ETAT
+    COL -- "dernière réussite, échecs, sommeil" --> SRC
+    COL -- "un passage par source" --> JRN
     BRU --> NET
     NET -- "items normalisés, < 24 h" --> PRO
     PRO --> THE
@@ -84,8 +85,8 @@ flowchart LR
 | De | Vers | Quoi | Quand |
 |---|---|---|---|
 | Flux RSS | Collecte | titre, extrait (chapô), lien, date de publication, catégorie si présente | toutes les 30 min |
-| Collecte | `articles_bruts` | titre, extrait, lien, date de publication, source, date de collecte, empreinte du lien pour le dédoublonnage | à chaque collecte |
-| Collecte | `collectes`, `etat_sources` | un passage par source (statut, code HTTP, nb d'items) ; dernier état, échecs consécutifs, ETag | à chaque collecte |
+| Collecte | `articles_bruts` (table + fichiers JSON) | titre, résumé, lien, date de publication, rubrique, entrée complète (`payload`), source, date de récupération ; clé `(source, lien)` | à chaque collecte |
+| Collecte | `sources`, `collectes` | dernière réussite, échecs consécutifs, sommeil, ETag ; un passage par source (statut, essais, reçus / écrits / ignorés, durée) | à chaque collecte |
 | `articles_bruts` | Nettoyage | items pas encore traités | après chaque collecte |
 | Nettoyage | `articles_propres` | texte normalisé (titre + extrait), langue, date UTC, motif d'exclusion le cas échéant | après chaque collecte |
 | `articles_propres` | Thèmes | articles des dernières 24 h | 6 h 15 |

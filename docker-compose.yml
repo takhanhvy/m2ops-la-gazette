@@ -27,6 +27,8 @@ x-airflow-commun: &airflow-commun
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro # modifier un DAG ne demande pas de reconstruire l'image
     - airflow-logs:/opt/airflow/logs
+    # Les items bruts en JSON, visibles directement dans le dossier articles_bruts/ du dépôt.
+    - ./articles_bruts:/opt/gazette/articles_bruts
   depends_on:
     postgres:
       condition: service_healthy
@@ -54,9 +56,13 @@ services:
   gazette:
     build: .
     image: ${GAZETTE_IMAGE:-ghcr.io/takhanhvy/m2ops-la-gazette:latest}
-    command: ["load-sources"]
+    command: ["load-sources"] # applique aussi les migrations du schéma
     environment:
       DATABASE_URL: *db-url
+      GAZETTE_DOSSIER_BRUTS: /app/articles_bruts
+    # Pour `docker compose run --rm gazette collect` : les items arrivent dans ./articles_bruts.
+    volumes:
+      - ./articles_bruts:/app/articles_bruts
     depends_on:
       postgres:
         condition: service_healthy
