@@ -1,6 +1,4 @@
--- Schéma initial, exécuté par l'image postgres au premier démarrage (volume vide).
--- Les tables articles_bruts, articles_propres, etc. arrivent aux TD suivants.
-
+-- 001 (TD 2) : la liste des flux, chargée depuis sources.csv par `gazette load-sources`.
 CREATE TABLE IF NOT EXISTS sources (
     nom            TEXT PRIMARY KEY,
     type           TEXT NOT NULL CHECK (type IN ('PQR', 'PQN')),

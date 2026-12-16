@@ -21,22 +21,30 @@ with DAG(
     default_args={
         "retries": 1,  # une nouvelle tentative si la tâche échoue (réseau coupé, base absente)
         "retry_delay": timedelta(minutes=2),
-        "execution_timeout": timedelta(minutes=10),
+        "execution_timeout": timedelta(minutes=20),  # 8 sources x 3 essais au pire
     },
     tags=["td3", "collecte"],
     doc_md=__doc__,
 ) as dag:
-    # 1. Synchronise la table sources avec sources.csv (idempotent) : activer ou retirer
+    # 1. Met le schéma de la base à jour (migrations versionnées, sans effet si déjà fait).
+    migrer = BashOperator(
+        task_id="migrer",
+        bash_command=f"{GAZETTE} migrate",
+    )
+
+    # 2. Synchronise la table sources avec sources.csv (idempotent) : activer ou retirer
     #    une source se fait dans le CSV, pas à la main dans la base.
     charger_sources = BashOperator(
         task_id="charger_sources",
         bash_command=f"{GAZETTE} load-sources",
     )
 
-    # 2. Collecte chaque source active ; échoue seulement si aucune source n'a répondu.
+    # 3. Collecte chaque source active et éveillée : backoff, mise en sommeil à 3 échecs,
+    #    items écrits dans articles_bruts (table + fichiers JSON). Échoue seulement si
+    #    aucune source n'a répondu.
     collecter = BashOperator(
         task_id="collecter",
         bash_command=f"{GAZETTE} collect",
     )
 
-    charger_sources >> collecter
+    migrer >> charger_sources >> collecter

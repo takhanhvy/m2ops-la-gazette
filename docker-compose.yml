@@ -5,10 +5,10 @@ x-db-url: &db-url postgresql://${POSTGRES_USER:-gazette}:${POSTGRES_PASSWORD:-ga
 
 # Réglages communs aux services Airflow (TD 3), réutilisés plus bas avec « <<: *airflow-commun ».
 x-airflow-commun: &airflow-commun
-  build:
-    context: .
-    dockerfile: airflow/Dockerfile
+  # Image construite une seule fois, par airflow-init (voir plus bas) ; les autres services
+  # Airflow la réutilisent sans la reconstruire ni la télécharger.
   image: la-gazette-airflow:local
+  pull_policy: never
   restart: unless-stopped
   environment: &airflow-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
@@ -26,7 +26,10 @@ x-airflow-commun: &airflow-commun
     DATABASE_URL: *db-url
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro # modifier un DAG ne demande pas de reconstruire l'image
+    - ./sources.csv:/opt/gazette/sources.csv:ro # idem pour activer ou retirer une source
     - airflow-logs:/opt/airflow/logs
+    # Les items bruts en JSON, visibles directement dans le dossier articles_bruts/ du dépôt.
+    - ./articles_bruts:/opt/gazette/articles_bruts
   depends_on:
     postgres:
       condition: service_healthy
@@ -43,7 +46,8 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
     ports:
-      - "127.0.0.1:5432:5432"
+      # Port côté PC modifiable dans .env (POSTGRES_PORT) si 5432 est déjà pris ou réservé par Windows.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -54,9 +58,13 @@ services:
   gazette:
     build: .
     image: ${GAZETTE_IMAGE:-ghcr.io/takhanhvy/m2ops-la-gazette:latest}
-    command: ["load-sources"]
+    command: ["load-sources"] # applique aussi les migrations du schéma
     environment:
       DATABASE_URL: *db-url
+      GAZETTE_DOSSIER_BRUTS: /app/articles_bruts
+    # Pour `docker compose run --rm gazette collect` : les items arrivent dans ./articles_bruts.
+    volumes:
+      - ./articles_bruts:/app/articles_bruts
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,12 +111,16 @@ services:
       timeout: 3s
       retries: 15
 
-  # --- Airflow (TD 3) : planifie la collecte toutes les 30 min (DAG airflow/dags/collecte.py) ---
+  # --- Airflow : planifie la collecte toutes les 30 min (DAG airflow/dags/collecte.py) ---
   # Interface : http://localhost:8080 (compte AIRFLOW_ADMIN_USER / AIRFLOW_ADMIN_PASSWORD, admin/admin par défaut).
 
   # Prépare la base d'Airflow et crée le compte admin, puis s'arrête.
   airflow-init:
     <<: *airflow-commun
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+    pull_policy: build
     command: version
     restart: "no"
     environment:
@@ -123,7 +135,7 @@ services:
     <<: *airflow-commun
     command: api-server
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080" # modifiable dans .env
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
       interval: 30s

@@ -113,9 +113,17 @@ def test_commande_fetch_ecrit_le_json(tmp_path, monkeypatch):
         "categories",
         "guid",
         "empreinte",
+        "payload",
     }
 
 
 def test_commande_fetch_source_inconnue(monkeypatch):
     monkeypatch.setenv("GAZETTE_SOURCES_CSV", str(RACINE / "sources.csv"))
     assert main(["fetch", "--source", "Inconnu"]) == 2
+
+
+def test_payload_garde_l_entree_telle_que_recue(items):
+    payload = items[0].payload
+    assert payload["title"] == items[0].titre
+    assert "published" in payload  # date texte d'origine
+    assert not any(cle.endswith("_parsed") for cle in payload)

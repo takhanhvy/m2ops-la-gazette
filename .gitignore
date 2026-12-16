@@ -9,3 +9,5 @@ mlruns/
 pytest-report.xml
 .mypy_cache/
 data/
+# Données collectées (TD 3) : jamais dans Git
+articles_bruts/

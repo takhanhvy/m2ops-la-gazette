@@ -7,7 +7,7 @@ import hashlib
 import html
 import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from time import struct_time
@@ -42,6 +42,8 @@ class Item:
     categories: list[str]
     guid: str
     empreinte: str  # sha256 du lien nettoyé : sert au dédoublonnage (TD 3)
+    # L'entrée du flux telle que reçue (tous ses champs, en JSON) : gardée dans les items bruts.
+    payload: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
 
 def telecharger(url: str, client: httpx.Client | None = None) -> bytes:
@@ -85,6 +87,13 @@ def date_utc(entree: Any) -> datetime | None:
     return None
 
 
+def payload_json(entree: Any) -> dict[str, Any]:
+    """L'entrée feedparser en dictionnaire JSON (sans les *_parsed, doublons des dates texte)."""
+    brut = {cle: valeur for cle, valeur in entree.items() if not cle.endswith("_parsed")}
+    resultat: dict[str, Any] = json.loads(json.dumps(brut, default=str, ensure_ascii=False))
+    return resultat
+
+
 def parser(contenu: bytes, source: str) -> list[Item]:
     """Transforme le contenu d'un flux en items. On ne se fie pas au Content-Type HTTP
     (certains flux sont servis en text/plain) : feedparser lit directement les octets."""
@@ -108,6 +117,7 @@ def parser(contenu: bytes, source: str) -> list[Item]:
                 categories=[t["term"] for t in entree.get("tags", []) if t.get("term")],
                 guid=entree.get("id", lien),
                 empreinte=hashlib.sha256(lien.encode()).hexdigest(),
+                payload=payload_json(entree),
             )
         )
     return items
