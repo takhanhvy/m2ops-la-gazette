@@ -200,3 +200,14 @@ def test_fichiers_json_ecrits_une_seule_fois(tmp_path):
 def test_logfmt():
     ligne = logfmt("source", source="Le Monde", statut="ok", recus=3, erreur=None)
     assert ligne == 'source source="Le Monde" statut=ok recus=3'
+
+
+def test_commande_tester_flux(capsys):
+    from gazette.cli import main
+
+    with ServeurDeFlux() as s:
+        s.reponses["/ok.xml"] = [(200, RSS)]
+        s.reponses["/bloque.xml"] = [(403, b"")]
+        assert main(["tester-flux", f"{s.url}/ok.xml", f"{s.url}/bloque.xml"]) == 0
+    sortie = capsys.readouterr().out
+    assert "ok" in sortie and "HTTP 403" in sortie

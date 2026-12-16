@@ -154,6 +154,29 @@ def cmd_reveiller(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_tester_flux(args: argparse.Namespace) -> int:
+    """Teste des flux avant de les ajouter à sources.csv, avec les règles de la collecte."""
+    from datetime import UTC, datetime
+
+    from gazette import collecte_planifiee as cp
+    from gazette.collecte import USER_AGENT
+
+    settings = load_settings()
+    ua = settings.user_agent or USER_AGENT
+    reglages = cp.Reglages(tentatives=1)
+    print(f"{'statut':<9} {'http':>4} {'recus':>5} {'recents':>7}  url / erreur")
+    with cp.creer_client(ua, settings.timeout_s) as client:
+        robots = cp.Robots(client, ua)
+        for url in args.urls:
+            source = cp.SourceACollecter(nom="test", url=url)
+            p = cp.collecter_source(client, robots, source, datetime.now(UTC), reglages)
+            print(
+                f"{p.statut:<9} {p.code_http or '-'!s:>4} {p.recus:>5} {len(p.items):>7}  {url}"
+                + (f"  ({p.erreur})" if p.erreur else "")
+            )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="gazette", description=__doc__)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -178,6 +201,11 @@ def build_parser() -> argparse.ArgumentParser:
     reveil = sub.add_parser("reveiller", help="sort une source du sommeil")
     reveil.add_argument("source", help="nom de la source dans sources.csv")
     reveil.set_defaults(func=cmd_reveiller)
+    tester = sub.add_parser(
+        "tester-flux", help="teste des URL de flux (robots.txt, HTTP, items récents)"
+    )
+    tester.add_argument("urls", nargs="+", help="adresses des flux à tester")
+    tester.set_defaults(func=cmd_tester_flux)
     return parser
 
 
