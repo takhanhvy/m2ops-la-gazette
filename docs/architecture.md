@@ -101,3 +101,26 @@ flowchart LR
 - **En production** : une VM Linux sur notre abonnement Azure for Students (région Danemark), créée par Terraform avec son réseau, son stockage Blob et une alerte budgétaire. cloud-init installe Docker et lance la Compose ; les images viennent de GHCR. Rien n'est cliqué dans le portail.
 - **Sauvegardes** : `pg_dump` quotidien vers Azure Blob Storage, qui garde aussi l'état Terraform.
 - **La forge** : GitHub (dépôt, Actions, GHCR). GitHub Actions se connecte à Azure par identité OIDC (aucun mot de passe stocké) ; les autres secrets sont dans les secrets GitHub et un `.env` non versionné sur la VM.
+
+## Organisation du code
+
+```mermaid
+flowchart TD
+    airflow["Airflow : DAG collecte<br/>migrer >> charger_sources >> collecter"] -->|lance la commande| cli
+    humain["Un membre, dans un terminal"] --> cli
+    cli["cli.py<br/>commandes gazette ..."] --> config["config.py<br/>réglages (variables d'environnement)"]
+    cli --> sources["sources.py<br/>lit et vérifie sources.csv"]
+    cli --> cp["collecte_planifiee.py<br/>un passage : robots, reprises,<br/>fraîcheur, sommeil, journaux, fichiers"]
+    cli --> db["db.py<br/>migrations et SQL"]
+    cp --> collecte["collecte.py<br/>client HTTP poli, flux RSS/Atom -> Items"]
+    cp --> db
+    collecte --> modeles["modeles.py<br/>Item, ArticleBrut, Passage, SourceACollecter"]
+    cp --> modeles
+    db --> modeles
+    db --> sources
+```
+
+- `cli.py` est le seul point d'entrée : Airflow lance les mêmes commandes qu'un membre dans son terminal. Airflow n'importe pas notre code (il vit dans son propre venv dans l'image), et le code de sortie de la commande donne la couleur de la tâche.
+- Les dépendances vont dans un seul sens, de haut en bas : `modeles.py` n'importe rien du projet, et la base (`db.py`) ne dépend pas du code de collecte.
+- Chaque étape à venir (nettoyage, regroupement, publication) suivra le même schéma : un module, une commande `gazette ...`, une tâche du DAG.
+

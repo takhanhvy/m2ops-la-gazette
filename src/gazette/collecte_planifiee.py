@@ -9,22 +9,21 @@ Lancé toutes les 30 minutes par Airflow (DAG `collecte`), ou à la main avec `g
   elle n'est plus interrogée, un avertissement est journalisé et la table sources le montre.
 """
 
-import hashlib
 import json
 import logging
 import time
-import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
 
-from gazette.collecte import USER_AGENT, FluxIllisibleError, Item, parser
+from gazette import db
+from gazette.collecte import USER_AGENT, FluxIllisibleError, creer_client, parser
+from gazette.modeles import ArticleBrut, Item, Passage, SourceACollecter, slug
 
 log = logging.getLogger("gazette.collecte")
 
@@ -39,92 +38,6 @@ class Reglages:
     attente_s: float = 2.0  # backoff : 2 s, puis 4 s, puis 8 s...
     seuil_sommeil: int = 3  # échecs consécutifs avant la mise en sommeil
     duree_sommeil: timedelta = timedelta(hours=6)
-
-
-@dataclass(frozen=True)
-class SourceACollecter:
-    nom: str
-    url: str
-    etag: str | None = None
-    last_modified: str | None = None
-    echecs_consecutifs: int = 0
-
-
-@dataclass
-class Passage:
-    """Résultat de la collecte d'une source, enregistré tel quel en base."""
-
-    source: str
-    debut: datetime
-    fin: datetime | None = None
-    statut: str = "erreur"  # ok, inchange, erreur, interdit
-    code_http: int | None = None
-    tentatives: int = 0
-    recus: int = 0  # items valides dans le flux
-    items: list[Item] = field(default_factory=list)  # après le filtre de fraîcheur
-    erreur: str | None = None
-    etag: str | None = None
-    last_modified: str | None = None
-    # Calculés après la collecte (voir appliquer_echecs) :
-    echecs_consecutifs: int = 0
-    en_sommeil_jusqu_a: datetime | None = None
-    mise_en_sommeil: bool = False
-
-    @property
-    def succes(self) -> bool:
-        return self.statut in ("ok", "inchange")
-
-    @property
-    def duree_ms(self) -> int:
-        fin = self.fin or self.debut
-        return int((fin - self.debut).total_seconds() * 1000)
-
-
-def identifiant(source: str, lien: str) -> str:
-    """Identifiant stable d'un item, tiré de sa clé naturelle (source, lien)."""
-    return hashlib.sha256(f"{source}\n{lien}".encode()).hexdigest()[:16]
-
-
-@dataclass(frozen=True)
-class ArticleBrut:
-    """Un item tel que stocké dans articles_bruts (table et fichier JSON)."""
-
-    id: str
-    source: str
-    lien: str
-    titre: str
-    resume: str
-    publie_le: datetime | None
-    recupere_le: datetime
-    rubrique: str | None
-    payload: dict[str, Any]
-
-    @staticmethod
-    def depuis_item(item: Item, recupere_le: datetime) -> "ArticleBrut":
-        return ArticleBrut(
-            id=identifiant(item.source, item.lien),
-            source=item.source,
-            lien=item.lien,
-            titre=item.titre,
-            resume=item.extrait,
-            publie_le=item.publie_le,
-            recupere_le=recupere_le,
-            rubrique=", ".join(item.categories) or None,
-            payload=item.payload,
-        )
-
-    def en_json(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "source": self.source,
-            "lien": self.lien,
-            "titre": self.titre,
-            "resume": self.resume,
-            "publie_le": self.publie_le.isoformat() if self.publie_le else None,
-            "recupere_le": self.recupere_le.isoformat(),
-            "rubrique": self.rubrique,
-            "payload": self.payload,
-        }
 
 
 def logfmt(evenement: str, **champs: object) -> str:
@@ -269,12 +182,6 @@ def appliquer_echecs(passage: Passage, avant: int, reglages: Reglages) -> None:
         passage.en_sommeil_jusqu_a = (passage.fin or passage.debut) + reglages.duree_sommeil
 
 
-def slug(nom: str) -> str:
-    """« La Dépêche du Midi » -> « la-depeche-du-midi » (nom de dossier sans accent)."""
-    ascii_ = unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode()
-    return "-".join("".join(c if c.isalnum() else " " for c in ascii_).lower().split())
-
-
 def ecrire_fichiers(dossier: Path, articles: list[ArticleBrut]) -> int:
     """Écrit chaque item dans articles_bruts/<source>/<id>.json, sauf s'il existe déjà.
 
@@ -293,15 +200,6 @@ def ecrire_fichiers(dossier: Path, articles: list[ArticleBrut]) -> int:
         provisoire.replace(chemin)  # écriture atomique : jamais de fichier à moitié écrit
         ecrits += 1
     return ecrits
-
-
-def creer_client(user_agent: str = USER_AGENT, timeout_s: float = 20.0) -> httpx.Client:
-    """Client HTTP poli : User-Agent identifié, délais bornés, redirections suivies."""
-    return httpx.Client(
-        headers={"User-Agent": user_agent, "Accept": "application/rss+xml, application/xml, */*"},
-        timeout=httpx.Timeout(timeout_s, connect=10.0),
-        follow_redirects=True,
-    )
 
 
 @dataclass
@@ -332,8 +230,6 @@ def executer(
     dormir: Callable[[float], None] = time.sleep,
 ) -> Bilan:
     """Collecte toutes les sources actives et éveillées, l'une après l'autre."""
-    from gazette import db  # import local : db importe ce module
-
     reglages = reglages or Reglages()
     ua = user_agent or USER_AGENT
     chrono = time.monotonic()

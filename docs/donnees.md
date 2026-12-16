@@ -68,4 +68,4 @@ Une ligne par migration appliquée : `version`, `nom` du fichier, `applique_le`.
 | Chemin | Contenu |
 |---|---|
 | `articles_bruts/<source>/<id>.json` | un item : `id, source, lien, titre, resume, publie_le, recupere_le, rubrique, payload` (dates en ISO 8601 UTC). Écrit une seule fois. Ignoré par Git. |
-| `data/<source>.json` | sortie de `gazette fetch` (TD 2) : les items d'une source lue une fois |
+| `data/<source>.json` | sortie de `gazette fetch` (TD 2) : les items d'une source lue une fois, au même format que `articles_bruts` |

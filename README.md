@@ -81,7 +81,9 @@ Pour ajouter une dépendance : l'écrire avec sa version exacte dans `requiremen
 Arborescence :
 
 ```
-src/gazette/      code Python (cli.py = commandes `gazette ...`, collecte.py = lecture d'un flux,
+src/gazette/      code Python, organisation détaillée dans docs/architecture.md
+                  (cli.py = commandes `gazette ...`, modeles.py = objets partagés,
+                  sources.py = sources.csv, collecte.py = lecture d'un flux,
                   collecte_planifiee.py = passage sur toutes les sources, db.py = PostgreSQL)
 airflow/          image Airflow et DAG (airflow/dags/collecte.py : collecte toutes les 30 min)
 tests/            tests pytest ; tests/fixtures/ = flux enregistrés pour les tests

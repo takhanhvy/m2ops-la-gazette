@@ -1,4 +1,4 @@
-"""Première source : lire un flux RSS/Atom, le parser et écrire ses items en JSON.
+"""Lire un flux RSS/Atom : client HTTP poli et transformation du flux en Items.
 
 Seuls le titre, l'extrait, le lien, la date et les catégories sont gardés (voir docs/cadrage.md).
 """
@@ -7,9 +7,7 @@ import hashlib
 import html
 import json
 import re
-from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
 from time import struct_time
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -18,47 +16,27 @@ import feedparser
 import httpx
 
 from gazette import __version__
+from gazette.modeles import Item
 
 USER_AGENT = (
     f"LaGazette/{__version__} (projet etudiant M2Ops; "
     "+https://github.com/takhanhvy/m2ops-la-gazette)"
 )
-DELAI_S = 15.0
 BALISE_HTML = re.compile(r"<[^>]+>")
 ESPACES = re.compile(r"\s+")
 
 
+def creer_client(user_agent: str = USER_AGENT, timeout_s: float = 20.0) -> httpx.Client:
+    """Client HTTP poli : User-Agent identifié, délais bornés, redirections suivies."""
+    return httpx.Client(
+        headers={"User-Agent": user_agent, "Accept": "application/rss+xml, application/xml, */*"},
+        timeout=httpx.Timeout(timeout_s, connect=10.0),
+        follow_redirects=True,
+    )
+
+
 class FluxIllisibleError(ValueError):
     """Le contenu reçu n'est pas un flux RSS/Atom exploitable."""
-
-
-@dataclass(frozen=True)
-class Item:
-    source: str
-    titre: str
-    lien: str
-    extrait: str
-    publie_le: datetime | None  # en UTC, None si le flux ne donne pas de date
-    categories: list[str]
-    guid: str
-    empreinte: str  # sha256 du lien nettoyé : sert au dédoublonnage (TD 3)
-    # L'entrée du flux telle que reçue (tous ses champs, en JSON) : gardée dans les items bruts.
-    payload: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
-
-
-def telecharger(url: str, client: httpx.Client | None = None) -> bytes:
-    """Télécharge un flux, poliment : User-Agent identifié, délai court, redirections suivies."""
-    proprietaire = client is None
-    client = client or httpx.Client(
-        headers={"User-Agent": USER_AGENT}, timeout=DELAI_S, follow_redirects=True
-    )
-    try:
-        reponse = client.get(url)
-        reponse.raise_for_status()
-        return reponse.content
-    finally:
-        if proprietaire:
-            client.close()
 
 
 def nettoyer_lien(lien: str) -> str:
@@ -121,18 +99,3 @@ def parser(contenu: bytes, source: str) -> list[Item]:
             )
         )
     return items
-
-
-def ecrire_json(items: list[Item], source: str, url: str, chemin: Path) -> None:
-    chemin.parent.mkdir(parents=True, exist_ok=True)
-    document = {
-        "source": source,
-        "url_flux": url,
-        "collecte_le": datetime.now(UTC).isoformat(timespec="seconds"),
-        "nb_items": len(items),
-        "items": [
-            {**asdict(i), "publie_le": i.publie_le.isoformat() if i.publie_le else None}
-            for i in items
-        ],
-    }
-    chemin.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")

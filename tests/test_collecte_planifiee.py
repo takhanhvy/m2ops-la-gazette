@@ -8,17 +8,14 @@ import pytest
 
 from gazette.collecte import parser
 from gazette.collecte_planifiee import (
-    ArticleBrut,
-    Passage,
     Reglages,
     Robots,
-    SourceACollecter,
     appliquer_echecs,
     collecter_source,
     ecrire_fichiers,
-    identifiant,
     logfmt,
 )
+from gazette.modeles import ArticleBrut, Passage, SourceACollecter, identifiant
 from tests.conftest import RACINE
 from tests.serveur_http import ServeurDeFlux
 
