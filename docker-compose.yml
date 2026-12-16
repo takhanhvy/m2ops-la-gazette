@@ -26,6 +26,7 @@ x-airflow-commun: &airflow-commun
     DATABASE_URL: *db-url
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro # modifier un DAG ne demande pas de reconstruire l'image
+    - ./sources.csv:/opt/gazette/sources.csv:ro # idem pour activer ou retirer une source
     - airflow-logs:/opt/airflow/logs
     # Les items bruts en JSON, visibles directement dans le dossier articles_bruts/ du dépôt.
     - ./articles_bruts:/opt/gazette/articles_bruts
