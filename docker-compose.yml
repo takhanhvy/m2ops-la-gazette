@@ -5,10 +5,10 @@ x-db-url: &db-url postgresql://${POSTGRES_USER:-gazette}:${POSTGRES_PASSWORD:-ga
 
 # Réglages communs aux services Airflow (TD 3), réutilisés plus bas avec « <<: *airflow-commun ».
 x-airflow-commun: &airflow-commun
-  build:
-    context: .
-    dockerfile: airflow/Dockerfile
+  # Image construite une seule fois, par airflow-init (voir plus bas) ; les autres services
+  # Airflow la réutilisent sans la reconstruire ni la télécharger.
   image: la-gazette-airflow:local
+  pull_policy: never
   restart: unless-stopped
   environment: &airflow-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
@@ -109,12 +109,16 @@ services:
       timeout: 3s
       retries: 15
 
-  # --- Airflow (TD 3) : planifie la collecte toutes les 30 min (DAG airflow/dags/collecte.py) ---
+  # --- Airflow : planifie la collecte toutes les 30 min (DAG airflow/dags/collecte.py) ---
   # Interface : http://localhost:8080 (compte AIRFLOW_ADMIN_USER / AIRFLOW_ADMIN_PASSWORD, admin/admin par défaut).
 
   # Prépare la base d'Airflow et crée le compte admin, puis s'arrête.
   airflow-init:
     <<: *airflow-commun
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+    pull_policy: build
     command: version
     restart: "no"
     environment:
