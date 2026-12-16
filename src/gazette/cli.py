@@ -40,16 +40,15 @@ def cmd_load_sources(_args: argparse.Namespace) -> int:
     return 0
 
 
-def slug(nom: str) -> str:
-    """« Le Monde » -> « le-monde » (pour nommer le fichier de sortie)."""
-    import unicodedata
-
-    ascii_ = unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode()
-    return "-".join("".join(c if c.isalnum() else " " for c in ascii_).lower().split())
-
-
 def cmd_fetch(args: argparse.Namespace) -> int:
+    """Lit une seule source et écrit ses items dans un fichier JSON (sans base de données).
+
+    Même client HTTP et même format d'item que la collecte planifiée."""
+    import json
+    from datetime import UTC, datetime
+
     from gazette import collecte
+    from gazette.modeles import ArticleBrut, slug
 
     settings = load_settings()
     sources = {s.nom: s for s in lire_sources(settings.sources_csv)}
@@ -62,14 +61,28 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     if args.depuis:
         contenu = Path(args.depuis).read_bytes()
     else:
-        contenu = collecte.telecharger(source.url)
+        ua = settings.user_agent or collecte.USER_AGENT
+        with collecte.creer_client(ua, settings.timeout_s) as client:
+            reponse = client.get(source.url)
+            reponse.raise_for_status()
+            contenu = reponse.content
     if args.brut:
         Path(args.brut).write_bytes(contenu)
         log.info("flux brut enregistré dans %s", args.brut)
+    maintenant = datetime.now(UTC)
     items = collecte.parser(contenu, source.nom)
+    articles = [ArticleBrut.depuis_item(i, maintenant) for i in items]
     sortie = Path(args.out or f"data/{slug(source.nom)}.json")
-    collecte.ecrire_json(items, source.nom, source.url, sortie)
-    log.info("%s : %d items écrits dans %s", source.nom, len(items), sortie)
+    sortie.parent.mkdir(parents=True, exist_ok=True)
+    document = {
+        "source": source.nom,
+        "url_flux": source.url,
+        "collecte_le": maintenant.isoformat(timespec="seconds"),
+        "nb_items": len(articles),
+        "items": [a.en_json() for a in articles],
+    }
+    sortie.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
+    log.info("%s : %d items écrits dans %s", source.nom, len(articles), sortie)
     return 0
 
 
@@ -159,16 +172,17 @@ def cmd_tester_flux(args: argparse.Namespace) -> int:
     from datetime import UTC, datetime
 
     from gazette import collecte_planifiee as cp
-    from gazette.collecte import USER_AGENT
+    from gazette.collecte import USER_AGENT, creer_client
+    from gazette.modeles import SourceACollecter
 
     settings = load_settings()
     ua = settings.user_agent or USER_AGENT
     reglages = cp.Reglages(tentatives=1)
     print(f"{'statut':<9} {'http':>4} {'recus':>5} {'recents':>7}  url / erreur")
-    with cp.creer_client(ua, settings.timeout_s) as client:
+    with creer_client(ua, settings.timeout_s) as client:
         robots = cp.Robots(client, ua)
         for url in args.urls:
-            source = cp.SourceACollecter(nom="test", url=url)
+            source = SourceACollecter(nom="test", url=url)
             p = cp.collecter_source(client, robots, source, datetime.now(UTC), reglages)
             print(
                 f"{p.statut:<9} {p.code_http or '-'!s:>4} {p.recus:>5} {len(p.items):>7}  {url}"

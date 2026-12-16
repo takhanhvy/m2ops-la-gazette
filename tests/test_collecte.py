@@ -1,7 +1,6 @@
 import json
 from datetime import UTC, datetime
 
-import httpx
 import pytest
 
 from gazette import collecte
@@ -70,29 +69,10 @@ def test_contenu_qui_n_est_pas_un_flux():
         collecte.parser(b"<html><body>Erreur 503</body></html>", "Le Monde")
 
 
-def test_telecharger_envoie_un_user_agent_identifie():
-    recu = {}
-
-    def repondre(requete: httpx.Request) -> httpx.Response:
-        recu["ua"] = requete.headers["User-Agent"]
-        return httpx.Response(
-            200, content=FIXTURE.read_bytes(), headers={"Content-Type": "text/plain"}
-        )
-
-    client = httpx.Client(
-        transport=httpx.MockTransport(repondre), headers={"User-Agent": collecte.USER_AGENT}
-    )
-    assert (
-        collecte.telecharger("https://www.lemonde.fr/rss/en_continu.xml", client)
-        == FIXTURE.read_bytes()
-    )
-    assert recu["ua"].startswith("LaGazette/")
-
-
-def test_telecharger_erreur_http():
-    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(404)))
-    with pytest.raises(httpx.HTTPStatusError):
-        collecte.telecharger("https://a.fr/rss", client)
+def test_client_http_poli():
+    with collecte.creer_client() as client:
+        assert client.headers["User-Agent"].startswith("LaGazette/")
+        assert client.follow_redirects
 
 
 def test_commande_fetch_ecrit_le_json(tmp_path, monkeypatch):
@@ -104,15 +84,16 @@ def test_commande_fetch_ecrit_le_json(tmp_path, monkeypatch):
     assert document["source"] == "Le Monde"
     assert document["nb_items"] == len(document["items"]) == 3
     assert document["items"][0]["publie_le"] == "2026-12-14T14:02:11+00:00"
+    # Même format d'item que articles_bruts (voir docs/donnees.md).
     assert set(document["items"][0]) == {
+        "id",
         "source",
-        "titre",
         "lien",
-        "extrait",
+        "titre",
+        "resume",
         "publie_le",
-        "categories",
-        "guid",
-        "empreinte",
+        "recupere_le",
+        "rubrique",
         "payload",
     }
 

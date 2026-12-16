@@ -7,7 +7,7 @@ import pytest
 
 from gazette import db
 from gazette.collecte import parser
-from gazette.collecte_planifiee import ArticleBrut, Passage
+from gazette.modeles import ArticleBrut, Passage
 from gazette.sources import lire_sources
 from tests.conftest import RACINE
 

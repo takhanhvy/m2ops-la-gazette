@@ -8,7 +8,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from gazette.collecte_planifiee import ArticleBrut, Passage, SourceACollecter
+from gazette.modeles import ArticleBrut, Passage, SourceACollecter
 from gazette.sources import Source
 
 log = logging.getLogger("gazette.db")
