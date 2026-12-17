@@ -1,4 +1,4 @@
-# Image de La gazette : légère (python slim, pas de torch à ce stade), utilisateur non root.
+# Image de La gazette : python slim, torch CPU, utilisateur non root.
 
 # --- Étape 1 : installer les dépendances et le code dans un environnement virtuel ---
 FROM python:3.12-slim AS build
@@ -23,6 +23,7 @@ FROM build AS test
 COPY requirements-dev.txt ./
 RUN pip install -r requirements-dev.txt
 COPY sources.csv ./
+COPY config ./config
 COPY db ./db
 COPY tests ./tests
 # docs/qualite.md : un test vérifie que chaque règle d'exclusion y est décrite.
@@ -38,9 +39,11 @@ RUN useradd --create-home --uid 1000 gazette
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY sources.csv ./
+COPY config ./config
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
-    GAZETTE_SOURCES_CSV=/app/sources.csv
+    GAZETTE_SOURCES_CSV=/app/sources.csv \
+    GAZETTE_CONFIG_THEMES=/app/config/clustering.yaml
 USER gazette
 
 ENTRYPOINT ["gazette"]

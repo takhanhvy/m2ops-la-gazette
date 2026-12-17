@@ -14,6 +14,16 @@ COPY --chown=airflow:root requirements.txt /opt/gazette/
 RUN python -m venv /opt/gazette/venv \
     && /opt/gazette/venv/bin/pip install -r /opt/gazette/requirements.txt
 
+# TD 5 : le modèle d'embeddings est téléchargé une fois, au build, à la révision figée dans
+# config/clustering.yaml. Les tâches tournent ensuite hors ligne (HF_HUB_OFFLINE) : pas de
+# réseau vers Hugging Face pendant un run, et le modèle utilisé est celui tracé.
+ENV HF_HOME=/opt/gazette/hf
+COPY --chown=airflow:root config /opt/gazette/config
+RUN /opt/gazette/venv/bin/python -c "\
+import yaml; from sentence_transformers import SentenceTransformer; \
+e = yaml.safe_load(open('/opt/gazette/config/clustering.yaml'))['embeddings']; \
+SentenceTransformer(e['modele'], revision=e['revision'], device='cpu')"
+
 COPY --chown=airflow:root pyproject.toml README.md /tmp/gazette/
 COPY --chown=airflow:root src /tmp/gazette/src
 RUN /opt/gazette/venv/bin/pip install --no-deps /tmp/gazette && rm -rf /tmp/gazette
@@ -23,4 +33,6 @@ COPY --chown=airflow:root airflow/dags /opt/airflow/dags
 ENV GAZETTE_SOURCES_CSV=/opt/gazette/sources.csv \
     GAZETTE_DOSSIER_BRUTS=/opt/gazette/articles_bruts \
     GAZETTE_DOSSIER_RAPPORTS=/opt/gazette/rapports \
-    GAZETTE_FICHIER_METRIQUES=/opt/gazette/metriques/qualite.prom
+    GAZETTE_FICHIER_METRIQUES=/opt/gazette/metriques/qualite.prom \
+    GAZETTE_CONFIG_THEMES=/opt/gazette/config/clustering.yaml \
+    HF_HUB_OFFLINE=1

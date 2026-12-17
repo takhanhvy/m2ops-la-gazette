@@ -12,6 +12,8 @@ from gazette.collecte import FluxIllisibleError
 from gazette.config import load_settings
 from gazette.regles import ReglesInvalidesError
 from gazette.sources import SourcesInvalidesError, lire_sources, verifier_couverture
+from gazette.suivi import SuiviIndisponibleError
+from gazette.themes import ConfigInvalideError
 
 log = logging.getLogger("gazette")
 
@@ -264,6 +266,55 @@ def cmd_retention(_args: argparse.Namespace) -> int:
     return 0
 
 
+# --- Thèmes du jour (TD 5) ---------------------------------------------------------------------
+
+
+def cmd_themes(args: argparse.Namespace) -> int:
+    from gazette import themes
+    from gazette.embeddings import EncodeurST
+    from gazette.suivi import SuiviMlflow
+
+    settings = load_settings()
+    url = _base_requise()
+    if not url:
+        return 2
+    config = themes.charger_config(Path(args.config) if args.config else settings.config_themes)
+    encodeur = EncodeurST(config.modele, config.revision, config.taille_lot)
+    themes.executer(url, config, encodeur, SuiviMlflow())
+    return 0
+
+
+def cmd_themes_du_jour(_args: argparse.Namespace) -> int:
+    """Affiche les thèmes du dernier run terminé et le run qui les a produits."""
+    from gazette import db
+
+    url = _base_requise()
+    if not url:
+        return 2
+    run, themes = db.themes_du_jour(url)
+    if run is None:
+        log.error("aucun run de thèmes terminé : lancer `gazette themes`")
+        return 1
+    m = run["metriques"] or {}
+    silhouette = m.get("silhouette")
+    print(f"Run {run['run_id']} (terminé le {run['fin']:%d/%m/%Y %H:%M} UTC)")
+    print(
+        f"Fenêtre {run['fenetre_debut']:%d/%m %H:%M} -> {run['fenetre_fin']:%d/%m %H:%M} UTC, "
+        f"{run['nb_articles']} articles ; modèle {run['modele']}@{run['revision'][:8]}, "
+        f"config {run['version_config']}"
+    )
+    print(
+        f"{len(themes)} thèmes, bruit {100 * m.get('part_bruit', 0):.0f} %, silhouette "
+        + (f"{silhouette:.3f}" if silhouette is not None else "-")
+        + "\n"
+    )
+    for nom, mots_cles, taille, titres in themes:
+        print(f"- {nom} ({taille} articles) : {', '.join(mots_cles)}")
+        for titre in (titres or [])[:3]:
+            print(f"    · {titre}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="gazette", description=__doc__)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -312,6 +363,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "retention", help="supprime les items bruts trop anciens, retire les données personnelles"
     ).set_defaults(func=cmd_retention)
+    themes = sub.add_parser(
+        "themes", help="regroupe les articles des dernières 24 h en thèmes, run tracé (TD 5)"
+    )
+    themes.add_argument("--config", help="fichier de paramètres (défaut : config/clustering.yaml)")
+    themes.set_defaults(func=cmd_themes)
+    sub.add_parser(
+        "themes-du-jour", help="affiche les thèmes du dernier run et le run qui les a produits"
+    ).set_defaults(func=cmd_themes_du_jour)
     return parser
 
 
@@ -329,6 +388,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except ReglesInvalidesError as e:
         log.error("regles.toml invalide : %s", e)
+        return 1
+    except ConfigInvalideError as e:
+        log.error("configuration des thèmes invalide : %s", e)
+        return 1
+    except SuiviIndisponibleError as e:
+        log.error("%s", e)
         return 1
     except FluxIllisibleError as e:
         log.error("%s", e)

@@ -10,6 +10,13 @@ dependencies = [
     "feedparser>=6.0",
     "httpx>=0.28",
     "psycopg[binary]>=3.2",
+    # Thèmes du jour (TD 5)
+    "numpy>=2.0",
+    "scikit-learn>=1.3",
+    "pyyaml>=6.0",
+    "sentence-transformers>=3.0",
+    "torch>=2.4",
+    "mlflow-skinny>=3.0",
 ]
 
 [project.scripts]
@@ -42,8 +49,8 @@ files = ["src"]
 strict = true
 
 [[tool.mypy.overrides]]
-# feedparser ne publie pas d'annotations de type
-module = ["feedparser"]
+# Bibliothèques sans annotations de type publiées
+module = ["feedparser", "sklearn.*", "sentence_transformers", "yaml", "mlflow", "mlflow.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
