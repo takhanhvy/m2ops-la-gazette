@@ -1,51 +1,51 @@
 {
   "jour": "2026-12-17",
-  "genere_le": "2026-12-17T12:44:57+00:00",
-  "entres": 292,
-  "gardes": 274,
-  "rejetes": 18,
+  "genere_le": "2026-12-17T13:30:14+00:00",
+  "entres": 326,
+  "gardes": 304,
+  "rejetes": 22,
   "par_source": [
     {
       "source": "L'Est Républicain",
-      "entres": 19,
-      "gardes": 17,
+      "entres": 23,
+      "gardes": 21,
       "rejetes": 2,
       "regle_principale": "R01_titre_invalide"
     },
     {
       "source": "La Croix",
-      "entres": 36,
-      "gardes": 35,
+      "entres": 41,
+      "gardes": 40,
       "rejetes": 1,
       "regle_principale": "R05_horoscope_rituel"
     },
     {
       "source": "La Dépêche du Midi",
-      "entres": 85,
-      "gardes": 83,
+      "entres": 90,
+      "gardes": 88,
       "rejetes": 2,
       "regle_principale": "R06_programme_tv"
     },
     {
       "source": "Le Figaro",
-      "entres": 19,
-      "gardes": 19,
-      "rejetes": 0,
-      "regle_principale": null
+      "entres": 25,
+      "gardes": 24,
+      "rejetes": 1,
+      "regle_principale": "R13_doublon_exact"
     },
     {
       "source": "Le Monde",
-      "entres": 46,
-      "gardes": 45,
+      "entres": 49,
+      "gardes": 48,
       "rejetes": 1,
       "regle_principale": "R14_doublon_proche"
     },
     {
       "source": "Le Progrès",
-      "entres": 20,
-      "gardes": 17,
-      "rejetes": 3,
-      "regle_principale": "R01_titre_invalide"
+      "entres": 23,
+      "gardes": 18,
+      "rejetes": 5,
+      "regle_principale": "R13_doublon_exact"
     },
     {
       "source": "Libération",
@@ -56,15 +56,19 @@
     },
     {
       "source": "Sud Ouest",
-      "entres": 20,
-      "gardes": 20,
-      "rejetes": 0,
-      "regle_principale": null
+      "entres": 28,
+      "gardes": 27,
+      "rejetes": 1,
+      "regle_principale": "R14_doublon_proche"
     }
   ],
   "par_regle": [
     {
       "regle": "R14_doublon_proche",
+      "rejetes": 5
+    },
+    {
+      "regle": "R13_doublon_exact",
       "rejetes": 4
     },
     {
@@ -94,10 +98,6 @@
     {
       "regle": "R10_agenda_recap",
       "rejetes": 1
-    },
-    {
-      "regle": "R13_doublon_exact",
-      "rejetes": 1
     }
   ],
   "top5": [
@@ -107,6 +107,13 @@
       "rejetes": 3,
       "exemple": "«Pimples patches», ces pansements qui mettent des étoiles plein la tête et «romantisent» l’acné",
       "detail": "lien : « /lifestyle/ »"
+    },
+    {
+      "regle": "R13_doublon_exact",
+      "source": "Le Progrès",
+      "rejetes": 3,
+      "exemple": "Justice. François Bayrou à nouveau relaxé, en appel, dans l'affaire des assistants d'eurodéputés MoDem",
+      "detail": "même chemin /faits-divers-justice/2026/12/17/francois-bayrou-a-nouveau-relaxe-en-appel-dans…"
     },
     {
       "regle": "R14_doublon_proche",
@@ -128,13 +135,6 @@
       "rejetes": 2,
       "exemple": "Habitabilité : et si la nature nous sauvait ?",
       "detail": "lien : « /forums/ »"
-    },
-    {
-      "regle": "R06_programme_tv",
-      "source": "La Dépêche du Midi",
-      "rejetes": 2,
-      "exemple": "\"On s’était parlé à la Fête de la musique\" : un maire de l'Oise déclare sa flamme à une ancienne habitante à la télé et se fait recaler",
-      "detail": "rubrique : « Télé - médias »"
     }
   ],
   "controles": [
@@ -165,13 +165,13 @@
     {
       "nom": "fraicheur_collecte_h",
       "ok": true,
-      "valeur": 0.0005212708333333333,
+      "valeur": 0.00074151,
       "seuil": 2.0
     },
     {
       "nom": "taux_rejet_max_par_source",
       "ok": true,
-      "valeur": 0.25925925925925924,
+      "valeur": 0.2807017543859649,
       "seuil": 0.8
     },
     {
@@ -183,7 +183,7 @@
     {
       "nom": "volume_24h",
       "ok": true,
-      "valeur": 692.0,
+      "valeur": 722.0,
       "seuil": 30.0
     }
   ]
