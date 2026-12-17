@@ -1,0 +1,202 @@
+{
+  "jour": "2026-12-16",
+  "genere_le": "2026-12-16T16:05:30+00:00",
+  "entres": 467,
+  "gardes": 418,
+  "rejetes": 49,
+  "par_source": [
+    {
+      "source": "L'Est Républicain",
+      "entres": 32,
+      "gardes": 21,
+      "rejetes": 11,
+      "regle_principale": "R13_doublon_exact"
+    },
+    {
+      "source": "La Croix",
+      "entres": 58,
+      "gardes": 54,
+      "rejetes": 4,
+      "regle_principale": "R10_agenda_recap"
+    },
+    {
+      "source": "La Dépêche du Midi",
+      "entres": 116,
+      "gardes": 111,
+      "rejetes": 5,
+      "regle_principale": "R06_programme_tv"
+    },
+    {
+      "source": "Le Figaro",
+      "entres": 42,
+      "gardes": 38,
+      "rejetes": 4,
+      "regle_principale": "R09_conso_lifestyle"
+    },
+    {
+      "source": "Le Monde",
+      "entres": 73,
+      "gardes": 72,
+      "rejetes": 1,
+      "regle_principale": "R14_doublon_proche"
+    },
+    {
+      "source": "Le Progrès",
+      "entres": 34,
+      "gardes": 23,
+      "rejetes": 11,
+      "regle_principale": "R13_doublon_exact"
+    },
+    {
+      "source": "Libération",
+      "entres": 68,
+      "gardes": 57,
+      "rejetes": 11,
+      "regle_principale": "R04_publi"
+    },
+    {
+      "source": "Sud Ouest",
+      "entres": 44,
+      "gardes": 42,
+      "rejetes": 2,
+      "regle_principale": "R11_galerie"
+    }
+  ],
+  "par_regle": [
+    {
+      "regle": "R13_doublon_exact",
+      "rejetes": 14
+    },
+    {
+      "regle": "R09_conso_lifestyle",
+      "rejetes": 9
+    },
+    {
+      "regle": "R04_publi",
+      "rejetes": 5
+    },
+    {
+      "regle": "R10_agenda_recap",
+      "rejetes": 5
+    },
+    {
+      "regle": "R01_titre_invalide",
+      "rejetes": 4
+    },
+    {
+      "regle": "R14_doublon_proche",
+      "rejetes": 4
+    },
+    {
+      "regle": "R06_programme_tv",
+      "rejetes": 3
+    },
+    {
+      "regle": "R03_date_future",
+      "rejetes": 1
+    },
+    {
+      "regle": "R05_horoscope_rituel",
+      "rejetes": 1
+    },
+    {
+      "regle": "R08_appel_lecteurs",
+      "rejetes": 1
+    },
+    {
+      "regle": "R11_galerie",
+      "rejetes": 1
+    },
+    {
+      "regle": "R12_question_sans_resume",
+      "rejetes": 1
+    }
+  ],
+  "top5": [
+    {
+      "regle": "R13_doublon_exact",
+      "source": "L'Est Républicain",
+      "rejetes": 8,
+      "exemple": "Guerre en Ukraine. Emmanuel Macron demande aux alliés de Kiev d'accélérer les livraisons d'intercepteurs de missiles",
+      "detail": "même chemin /defense-guerre-conflit/2026/12/16/emmanuel-macron-demande-aux-allies-de-kiev-d…"
+    },
+    {
+      "regle": "R13_doublon_exact",
+      "source": "Le Progrès",
+      "rejetes": 6,
+      "exemple": "Haute-Savoie. Dans cet Ehpad, des quasi-centenaires font le buzz avec leur parodie hilarante des Bronzés font du ski",
+      "detail": "même chemin /insolite/2026/12/16/dans-cet-ehpad-des-quasi-centenaires-font-le-buzz-avec-leu…"
+    },
+    {
+      "regle": "R04_publi",
+      "source": "Libération",
+      "rejetes": 5,
+      "exemple": "En Camargue, des cultures venues d’Amérique centrale",
+      "detail": "lien : « /forums/ »"
+    },
+    {
+      "regle": "R09_conso_lifestyle",
+      "source": "Le Figaro",
+      "rejetes": 3,
+      "exemple": "Ski en janvier : 10 beaux hôtels des Alpes à réserver à la dernière minute pour profiter des stations sans la foule",
+      "detail": "lien : « /voyages/ »"
+    },
+    {
+      "regle": "R09_conso_lifestyle",
+      "source": "Libération",
+      "rejetes": 3,
+      "exemple": "Pendant les fêtes, peut-on faire goûter son verre de champagne ou de vin aux enfants ?",
+      "detail": "lien : « /lifestyle/ »"
+    }
+  ],
+  "controles": [
+    {
+      "nom": "aucun_doublon_de_lien",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "aucun_titre_vide",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "aucune_date_future",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "extrait_borne",
+      "ok": true,
+      "valeur": 300.0,
+      "seuil": 300.0
+    },
+    {
+      "nom": "fraicheur_collecte_h",
+      "ok": true,
+      "valeur": 0.0009193872222222222,
+      "seuil": 2.0
+    },
+    {
+      "nom": "taux_rejet_max_par_source",
+      "ok": true,
+      "valeur": 0.34375,
+      "seuil": 0.8
+    },
+    {
+      "nom": "tout_brut_traite",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "volume_24h",
+      "ok": true,
+      "valeur": 418.0,
+      "seuil": 30.0
+    }
+  ]
+}

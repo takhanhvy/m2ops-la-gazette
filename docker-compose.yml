@@ -22,14 +22,22 @@ x-airflow-commun: &airflow-commun
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false" # la collecte démarre seule
     AIRFLOW__CORE__DEFAULT_TIMEZONE: Europe/Paris
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
-    # Pour nos tâches : la base de La gazette (articles_bruts, etat_sources...).
+    # Pour nos tâches : la base de La gazette (articles_bruts, articles_propres...).
     DATABASE_URL: *db-url
+    # TD 4 : webhook Discord des alertes de qualité (secret : seulement dans .env) et seuils.
+    GAZETTE_DISCORD_WEBHOOK: ${GAZETTE_DISCORD_WEBHOOK:-}
+    GAZETTE_SEUIL_TAUX_REJET: ${GAZETTE_SEUIL_TAUX_REJET:-0.8}
+    GAZETTE_DOSSIER_RAPPORTS: /opt/gazette/rapports
+    GAZETTE_FICHIER_METRIQUES: /opt/gazette/metriques/qualite.prom
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro # modifier un DAG ne demande pas de reconstruire l'image
     - ./sources.csv:/opt/gazette/sources.csv:ro # idem pour activer ou retirer une source
     - airflow-logs:/opt/airflow/logs
     # Les items bruts en JSON, visibles directement dans le dossier articles_bruts/ du dépôt.
     - ./articles_bruts:/opt/gazette/articles_bruts
+    # TD 4 : rapports de qualité du jour et métriques, visibles dans le dépôt.
+    - ./rapports:/opt/gazette/rapports
+    - ./metriques:/opt/gazette/metriques
   depends_on:
     postgres:
       condition: service_healthy

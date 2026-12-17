@@ -88,7 +88,9 @@ flowchart LR
 | Collecte | `articles_bruts` (table + fichiers JSON) | titre, résumé, lien, date de publication, rubrique, entrée complète (`payload`), source, date de récupération ; clé `(source, lien)` | à chaque collecte |
 | Collecte | `sources`, `collectes` | dernière réussite, échecs consécutifs, sommeil, ETag ; un passage par source (statut, essais, reçus / écrits / ignorés, durée) | à chaque collecte |
 | `articles_bruts` | Nettoyage | items pas encore traités | après chaque collecte |
-| Nettoyage | `articles_propres` | texte normalisé (titre + extrait), langue, date UTC, motif d'exclusion le cas échéant | après chaque collecte |
+| Nettoyage | `articles_propres`, `rejets` | titre et extrait (≤ 300 car.) normalisés, date UTC, lien, source ; pour un rejet, la règle (`R04_publi`…) | après chaque collecte |
+| Contrôles de qualité | `controles`, `metriques/qualite.prom`, Discord | faits vérifiés (ok / échec, valeur, seuil) ; alerte si un fait devient faux | après chaque nettoyage |
+| Rapport | `rapports/qualite-AAAA-MM-JJ.md` | entrés, gardés, rejetés par règle et par source, top 5 des rejets | après chaque nettoyage |
 | `articles_propres` | Thèmes | articles des dernières 24 h | 6 h 15 |
 | Thèmes | `themes_du_jour`, MLflow | thèmes nommés, articles rattachés ; run tracé | 6 h 15 – 6 h 40 |
 | `themes_du_jour` | Livraison | thèmes, sources, liens | 6 h 45 |
@@ -106,7 +108,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    airflow["Airflow : DAG collecte<br/>migrer >> charger_sources >> collecter"] -->|lance la commande| cli
+    airflow["Airflow : DAG collecte<br/>migrer >> charger_sources >> collecter<br/>>> nettoyer >> controler >> rapport"] -->|lance la commande| cli
     humain["Un membre, dans un terminal"] --> cli
     cli["cli.py<br/>commandes gazette ..."] --> config["config.py<br/>réglages (variables d'environnement)"]
     cli --> sources["sources.py<br/>lit et vérifie sources.csv"]
@@ -114,13 +116,20 @@ flowchart TD
     cli --> db["db.py<br/>migrations et SQL"]
     cp --> collecte["collecte.py<br/>client HTTP poli, flux RSS/Atom -> Items"]
     cp --> db
-    collecte --> modeles["modeles.py<br/>Item, ArticleBrut, Passage, SourceACollecter"]
+    collecte --> modeles["modeles.py<br/>Item, ArticleBrut, Passage, SourceACollecter,<br/>Article, Verdict"]
     cp --> modeles
     db --> modeles
     db --> sources
+    cli --> nettoyage["nettoyage.py<br/>un passage : normaliser, juger, ranger"]
+    nettoyage --> normalisation["normalisation.py<br/>fonctions pures (HTML, encodage, UTC…)"]
+    nettoyage --> regles["regles.py + regles.toml<br/>règles d'exclusion R01…R14"]
+    nettoyage --> db
+    cli --> controles["controles.py<br/>faits SQL, métriques, alerte Discord"]
+    cli --> rapport["rapport.py<br/>rapport de qualité du jour"]
+    regles --> modeles
 ```
 
 - `cli.py` est le seul point d'entrée : Airflow lance les mêmes commandes qu'un membre dans son terminal. Airflow n'importe pas notre code (il vit dans son propre venv dans l'image), et le code de sortie de la commande donne la couleur de la tâche.
 - Les dépendances vont dans un seul sens, de haut en bas : `modeles.py` n'importe rien du projet, et la base (`db.py`) ne dépend pas du code de collecte.
-- Chaque étape à venir (nettoyage, regroupement, publication) suivra le même schéma : un module, une commande `gazette ...`, une tâche du DAG.
+- Le nettoyage (TD 4) suit ce schéma : un module, une commande `gazette nettoyer`, une tâche du DAG. Les étapes à venir (regroupement, publication) feront de même.
 

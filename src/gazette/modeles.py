@@ -1,4 +1,4 @@
-"""Les objets qui circulent entre la lecture des flux, la collecte et la base.
+"""Les objets qui circulent entre la lecture des flux, la collecte, le nettoyage et la base.
 
 Les rassembler ici évite que la base (db.py) dépende du code de collecte :
 chaque module importe ses types d'ici, et ce module n'importe rien du projet.
@@ -115,3 +115,27 @@ def slug(nom: str) -> str:
     """« La Dépêche du Midi » -> « la-depeche-du-midi » (nom de dossier sans accent)."""
     ascii_ = unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode()
     return "-".join("".join(c if c.isalnum() else " " for c in ascii_).lower().split())
+
+
+# --- Nettoyage (TD 4) ---
+
+
+@dataclass(frozen=True)
+class Article:
+    """Un article normalisé, candidat à articles_propres."""
+
+    id: str  # le même que dans articles_bruts : traçabilité
+    source: str
+    lien: str
+    titre: str
+    titre_cle: str  # forme de comparaison (normalisation.cle_titre)
+    extrait: str
+    publie_le: datetime | None
+    rubrique: str | None
+
+
+@dataclass(frozen=True)
+class Verdict:
+    regle: str
+    detail: str  # ce qui a déclenché la règle : texte trouvé, score…
+    doublon_de: str | None = None  # id de l'article gardé dont celui-ci est le doublon

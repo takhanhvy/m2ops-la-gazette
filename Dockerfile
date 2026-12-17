@@ -25,6 +25,8 @@ RUN pip install -r requirements-dev.txt
 COPY sources.csv ./
 COPY db ./db
 COPY tests ./tests
+# docs/qualite.md : un test vérifie que chaque règle d'exclusion y est décrite.
+COPY docs ./docs
 CMD ["sh", "-c", "ruff check . && ruff format --check . && mypy && pytest"]
 
 # --- Étape 2 : image finale, sans les fichiers de build ---
