@@ -11,3 +11,5 @@ pytest-report.xml
 data/
 # Données collectées : jamais dans Git
 articles_bruts/
+# Métriques réécrites à chaque passage (lues par Prometheus au TD 8)
+metriques/

@@ -1,4 +1,4 @@
-"""Accès à PostgreSQL : migrations, table sources, collecte."""
+"""Accès à PostgreSQL : migrations, table sources, collecte, nettoyage."""
 
 import logging
 from datetime import datetime
@@ -8,7 +8,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from gazette.modeles import ArticleBrut, Passage, SourceACollecter
+from gazette.modeles import Article, ArticleBrut, Passage, SourceACollecter, Verdict
 from gazette.sources import Source
 
 log = logging.getLogger("gazette.db")
@@ -246,3 +246,100 @@ def enregistrer_passage(
             },
         )
     return nouveaux
+
+
+# --- Nettoyage (TD 4) ----------------------------------------------------------------------
+
+# Les items bruts qui ne sont encore ni dans articles_propres ni dans rejets.
+BRUTS_A_NETTOYER = """
+SELECT b.id, b.source, b.lien, b.titre, b.resume, b.publie_le, b.rubrique
+FROM articles_bruts b
+WHERE NOT EXISTS (SELECT 1 FROM articles_propres p WHERE p.id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM rejets r WHERE r.id = b.id)
+ORDER BY b.recupere_le, b.publie_le NULLS LAST, b.id
+"""
+
+
+def bruts_a_nettoyer(database_url: str) -> list[tuple[Any, ...]]:
+    with psycopg.connect(database_url) as conn:
+        return conn.execute(BRUTS_A_NETTOYER).fetchall()
+
+
+def propres_recents(database_url: str, depuis: datetime) -> list[Article]:
+    """Les articles gardés depuis une date : base de comparaison pour les doublons."""
+    with psycopg.connect(database_url) as conn:
+        lignes = conn.execute(
+            """
+            SELECT id, source, lien, titre, titre_cle, extrait, publie_le, rubrique
+            FROM articles_propres WHERE nettoye_le >= %s ORDER BY nettoye_le, id
+            """,
+            (depuis,),
+        ).fetchall()
+    return [Article(*ligne) for ligne in lignes]
+
+
+def enregistrer_nettoyage(
+    database_url: str,
+    debut: datetime,
+    fin: datetime,
+    version_regles: str,
+    gardes: list[Article],
+    rejetes: list[tuple[Article, Verdict]],
+) -> int:
+    """Écrit un passage du nettoyage, ses articles gardés et ses rejets (une transaction).
+    Renvoie le numéro du passage."""
+    with psycopg.connect(database_url) as conn, conn.transaction():
+        ligne = conn.execute(
+            """
+            INSERT INTO nettoyages (debut, fin, version_regles, entres, gardes, rejetes)
+            VALUES (%s, %s, %s, %s, %s, %s) RETURNING id
+            """,
+            (debut, fin, version_regles, len(gardes) + len(rejetes), len(gardes), len(rejetes)),
+        ).fetchone()
+        if ligne is None:
+            raise RuntimeError("INSERT ... RETURNING n'a renvoyé aucune ligne")
+        nettoyage_id = ligne[0]
+        with conn.cursor() as cur:
+            cur.executemany(
+                """
+                INSERT INTO articles_propres (id, source, lien, titre, titre_cle, extrait,
+                                              publie_le, rubrique, nettoye_le, nettoyage_id)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (id) DO NOTHING
+                """,
+                [
+                    (
+                        a.id,
+                        a.source,
+                        a.lien,
+                        a.titre,
+                        a.titre_cle,
+                        a.extrait,
+                        a.publie_le,
+                        a.rubrique,
+                        fin,
+                        nettoyage_id,
+                    )
+                    for a in gardes
+                ],
+            )
+            cur.executemany(
+                """
+                INSERT INTO rejets (id, source, regle, detail, doublon_de, rejete_le,
+                                    nettoyage_id)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (id) DO NOTHING
+                """,
+                [
+                    (a.id, a.source, v.regle, v.detail, v.doublon_de, fin, nettoyage_id)
+                    for a, v in rejetes
+                ],
+            )
+    return int(nettoyage_id)
+
+
+def purger_bruts(database_url: str, avant: datetime) -> int:
+    """Rétention : supprime les items bruts récupérés avant une date (leurs lignes
+    articles_propres et rejets partent avec, par ON DELETE CASCADE)."""
+    with psycopg.connect(database_url) as conn:
+        return conn.execute("DELETE FROM articles_bruts WHERE recupere_le < %s", (avant,)).rowcount

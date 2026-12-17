@@ -1,6 +1,39 @@
-# Dictionnaire de données
+# Dictionnaire et contrat de données
 
-Les tables de PostgreSQL et les fichiers produits par La gazette. Schéma : `src/gazette/migrations/`. Toutes les dates sont en UTC (`TIMESTAMPTZ`).
+Les tables de PostgreSQL et les fichiers produits par La gazette, et ce qu'on promet sur eux (le **contrat** : schéma, fraîcheur, rétention, ce qu'on ne stocke pas). Schéma : `src/gazette/migrations/`. Toutes les dates sont en UTC (`TIMESTAMPTZ`).
+
+## Le contrat en bref
+
+| Engagement | Valeur | Vérifié par |
+|---|---|---|
+| Schéma | celui de ce document, versionné par migrations (`schema_migrations`) | `gazette migrate` à chaque passage |
+| Fraîcheur | une collecte réussie il y a moins de 2 h ; les items bruts sont nettoyés dans la demi-heure | contrôles `fraicheur_collecte_h`, `tout_brut_traite` |
+| Qualité de `articles_propres` | pas de titre vide, pas de date future, pas de lien en double, extrait ≤ 300 caractères, ≥ 30 articles par 24 h | contrôles de qualité (`docs/qualite.md`) |
+| Traçabilité | chaque article propre ou rejeté porte l'`id` de son item brut, qui porte sa source et son passage de collecte | clés étrangères |
+| Rétention du brut | **90 jours** (table `articles_bruts`, fichiers `articles_bruts/`) ; `articles_propres` et `rejets` partent avec leur brut | DAG `retention`, chaque nuit |
+| Rétention des éditions (TD 7) | les éditions de moins d'un mois restent servies sur la VM ; plus vieilles, elles sont déplacées vers un stockage froid (Azure Blob, niveau *Cool* puis *Archive*) et gardées 1 an | à mettre en place au TD 7 |
+| Rapports et contrôles | rapports de qualité gardés dans `rapports/` ; table `controles` gardée 1 an | |
+
+### Ce qu'on stocke, et ce qu'on ne stocke pas
+
+On ne garde que ce qu'on a le droit de republier : **titre, extrait court (≤ 300 caractères), lien, date, source** (et la rubrique donnée par le flux). Jamais le texte intégral d'un article : les flux RSS n'en donnent qu'un chapô, et on ne visite pas les pages.
+
+**Aucune donnée personnelle** n'est stockée sur les lecteurs ni sur les journalistes : les champs d'auteur et de crédit photo (`author`, `authors`, `author_detail`, `contributors`, `credit`, `media_credit`, `publisher_detail`) sont retirés de l'entrée du flux avant stockage (`collecte.CHAMPS_PERSONNELS`). La migration 003 les a retirés des items déjà en base, et le DAG `retention` les retire des fichiers JSON. Les noms de personnes cités dans un titre d'actualité restent : ils font partie de l'information publiée par le journal.
+
+### Traçabilité
+
+D'un article propre, on remonte à l'item brut, à sa source et au passage de collecte qui l'a trouvé :
+
+```sql
+SELECT p.titre, b.recupere_le, b.payload->>'link' AS lien_du_flux, s.url_flux, c.debut AS collecte
+FROM articles_propres p
+JOIN articles_bruts b ON b.id = p.id           -- même id : l'item brut
+JOIN sources s ON s.nom = b.source             -- le flux d'origine
+JOIN collectes c ON c.id = b.collecte_id       -- le passage de collecte
+WHERE p.id = '...';
+```
+
+Le fichier `articles_bruts/<source>/<id>.json` garde l'item tel que reçu. Un rejet se relit de la même façon (`rejets.id`), avec sa règle, ce qui l'a déclenchée (`detail`) et, pour un doublon, l'article gardé (`doublon_de`).
 
 ## `sources` : les flux et leur état
 
@@ -37,7 +70,7 @@ Une ligne par item. Clé naturelle : `(source, lien)`, unique. Le même contenu 
 | `publie_le` | date | date de publication (`pubDate` en RSS, `published` ou `updated` en Atom), convertie en UTC ; vide si le flux n'en donne pas |
 | `recupere_le` | date | moment où la collecte l'a lu |
 | `rubrique` | texte | catégories du flux (`category` / `tags`), séparées par des virgules ; vide si absentes |
-| `payload` | JSON | l'entrée du flux complète, telle que reçue (dont `guid` / `id`, auteur, etc.) |
+| `payload` | JSON | l'entrée du flux telle que reçue (dont `guid` / `id`, image…), **sans** les champs d'auteur et de crédit photo (données personnelles) |
 | `collecte_id` | entier | passage qui l'a trouvé (référence `collectes.id`) ; table seulement |
 
 ## `collectes` : le journal des passages
@@ -59,6 +92,42 @@ Une ligne par source et par passage.
 | `erreur` | texte | message d'erreur |
 | `mise_en_sommeil` | booléen | ce passage a mis la source en sommeil |
 
+## `articles_propres` : les articles gardés par le nettoyage (TD 4)
+
+Une ligne par item brut gardé. Clé : le même `id` que dans `articles_bruts`.
+
+| Champ | Type | Description |
+|---|---|---|
+| `id` | texte, clé | id de l'item brut (référence `articles_bruts.id`) |
+| `source` | texte | source (référence `sources.nom`) |
+| `lien` | texte | adresse de l'article |
+| `titre` | texte, non vide | titre normalisé : encodage réparé, sans HTML, entités décodées, espaces compactés |
+| `titre_cle` | texte | forme de comparaison : sans préfixe de rubrique, minuscules, sans accents ni ponctuation (doublons, et regroupement au TD 5) |
+| `extrait` | texte, ≤ 300 caractères | résumé normalisé, coupé à la fin d'un mot avec « … » ; peut être vide |
+| `publie_le` | date | date de publication en UTC ; vide si le flux n'en donne pas |
+| `rubrique` | texte | rubriques du flux, normalisées |
+| `nettoye_le` | date | moment du nettoyage |
+| `nettoyage_id` | entier | passage du nettoyage (référence `nettoyages.id`) |
+
+## `rejets` : les items écartés, et pourquoi
+
+| Champ | Type | Description |
+|---|---|---|
+| `id` | texte, clé | id de l'item brut |
+| `source` | texte | source |
+| `regle` | texte | identifiant de la règle (`R04_publi`…, voir `docs/qualite.md`) |
+| `detail` | texte | ce qui a déclenché la règle (texte trouvé, score de Jaccard…) |
+| `doublon_de` | texte | pour un doublon : l'id de l'article gardé |
+| `rejete_le`, `nettoyage_id` | date, entier | moment et passage du nettoyage |
+
+## `nettoyages` : le journal des passages du nettoyage
+
+`id`, `debut`, `fin`, `version_regles` (champ `version` de `regles.toml`), `entres`, `gardes`, `rejetes`.
+
+## `controles` : l'historique des contrôles de qualité
+
+Une ligne par contrôle et par passage : `verifie_le`, `nom`, `valeur` mesurée, `seuil`, `ok`, `detail` (par exemple les ids en cause).
+
 ## `schema_migrations`
 
 Une ligne par migration appliquée : `version`, `nom` du fichier, `applique_le`.
@@ -68,4 +137,6 @@ Une ligne par migration appliquée : `version`, `nom` du fichier, `applique_le`.
 | Chemin | Contenu |
 |---|---|
 | `articles_bruts/<source>/<id>.json` | un item : `id, source, lien, titre, resume, publie_le, recupere_le, rubrique, payload` (dates en ISO 8601 UTC). Écrit une seule fois. Ignoré par Git. |
+| `rapports/qualite-AAAA-MM-JJ.md` et `.json` | rapport de qualité du jour (jour UTC), réécrit à chaque passage : entrés, gardés, rejetés par règle et par source, top 5 des rejets, contrôles |
+| `metriques/qualite.prom` | métriques au format Prometheus, réécrites à chaque contrôle. Ignoré par Git. |
 | `data/<source>.json` | sortie de `gazette fetch` (TD 2) : les items d'une source lue une fois, au même format que `articles_bruts` |

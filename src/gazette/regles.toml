@@ -1,0 +1,144 @@
+# Règles d'exclusion du nettoyage (TD 4). Documentation : docs/qualite.md.
+#
+# Les règles sont appliquées dans l'ordre du fichier ; la première qui s'applique rejette
+# l'item, et son identifiant est enregistré dans la table `rejets` (le rapport compte par règle).
+#
+# Champs d'une règle :
+#   id          identifiant stable, Rnn_nom (ne jamais réutiliser un id retiré)
+#   type        motif | titre_invalide | encodage | date_future | resume_vide_question
+#               | doublon_exact | doublon_proche
+#   description ce que la règle écarte ; pourquoi : la raison ; exemple : un cas réel
+#   champs      (type motif) où chercher : titre, resume, lien, rubrique
+#   motif       (type motif) expression régulière Python, insensible à la casse (« É » = « é ») ;
+#               écrire les accents tels qu'ils apparaissent (« télé »)
+#
+# Modifier une règle = modifier ce fichier, relancer `bash bin/test` (chaque règle a son test).
+
+version = "2026-12-16"
+
+# --- Items inutilisables ----------------------------------------------------------------------
+
+[[regle]]
+id = "R01_titre_invalide"
+type = "titre_invalide"
+description = "Titre vide, de moins de 3 mots, ou gabarit non rempli par le site"
+pourquoi = "Rien à afficher ni à regrouper ; un gabarit cassé est un bug du flux, pas un article"
+exemple = "Le Progrès : « Vidéo. $content.TitleNoTags »"
+min_mots = 3
+motif = '\$content\.|\{\{|\}\}|\$\{|\bundefined\b|\bnull\b'
+
+[[regle]]
+id = "R02_encodage"
+type = "encodage"
+description = "Encodage cassé qui reste après réparation (Ã©, â€™, caractère �)"
+pourquoi = "Texte illisible dans la gazette, et faux voisins pour le regroupement par thèmes"
+exemple = "« Le prÃ©sident Ã  Paris » quand la réparation automatique échoue"
+
+[[regle]]
+id = "R03_date_future"
+type = "date_future"
+description = "Date de publication, ou date écrite dans le lien, dans le futur"
+pourquoi = "Contenu programmé à l'avance ou date fausse : l'édition du jour ne doit pas le montrer"
+exemple = "Le Progrès : lien daté /2027/01/31/ collecté le 16 décembre 2026"
+tolerance_heures = 2   # décalages d'horloge et de fuseau des sites
+
+# --- Ce qui n'est pas de l'information --------------------------------------------------------
+
+[[regle]]
+id = "R04_publi"
+type = "motif"
+description = "Publi-reportages, contenus partenaires ou sponsorisés"
+pourquoi = "Publicité déguisée : pas d'information, et on n'a pas à la republier"
+exemple = "Libération /forums/ : « Un Institut pour une Terre habitable… » (événement partenaire)"
+champs = ["titre", "resume", "lien", "rubrique"]
+motif = '/forums?/|/partenaires?/|/publi-?(?:reportage|redactionnel|communique)|contenu (?:partenaire|sponsorisé)|publi-?(?:reportage|rédactionnel|communiqué)|\bsponsoris|en partenariat avec|brand ?content|communiqué de presse'
+
+[[regle]]
+id = "R05_horoscope_rituel"
+type = "motif"
+description = "Rubriques rituelles du jour : horoscope, astrologie, commentaire de l'Évangile, saint du jour"
+pourquoi = "Contenu de service qui revient chaque jour, sans fait d'actualité"
+exemple = "La Croix : « Un bouleversement radical du Royaume. Commentaire de l'Évangile du mercredi 16 décembre »"
+champs = ["titre", "lien", "rubrique"]
+motif = 'horoscope|astrolog|\bzodiaque|commentaire de l.évangile|évangile du jour|saint du jour|/horoscope'
+
+[[regle]]
+id = "R06_programme_tv"
+type = "motif"
+description = "Programmes TV, téléréalité, divertissement télévisé"
+pourquoi = "Agenda de chaînes et promotion d'émissions : pas d'actualité à résumer"
+exemple = "La Dépêche : « Prodiges 2026 : … à partir de ce mardi soir sur France 2 »"
+champs = ["titre", "rubrique"]
+motif = '^télé ?- ?médias|programme tv|ce soir (?:sur|à la télé)|(?:soir|saison) sur (?:tf1|france [2-5]|m6|arte|c8|w9|tmc|tfx|canal\+)|l.amour est dans le pré|star academy|koh-?lanta|meilleur pâtissier|pékin express|danse avec les stars|the voice|\bprodiges\b'
+
+[[regle]]
+id = "R07_jeux_concours"
+type = "motif"
+description = "Jeux, concours, tirages et résultats de loterie, mots croisés, quiz"
+pourquoi = "Animation commerciale ou ludique, pas de l'information"
+exemple = "« Jeu-concours : gagnez deux places pour… », « Résultats du Loto du mercredi »"
+champs = ["titre", "lien", "rubrique"]
+motif = 'jeux?[- ]concours|\bgagnez\b|à gagner|tirage au sort|résultats? (?:du|de l.) ?(?:loto|euromillions?|keno)|mots (?:croisés|fléchés)|sudoku|\bquiz\b'
+
+[[regle]]
+id = "R08_appel_lecteurs"
+type = "motif"
+description = "Appels à témoignages, sondages et questions posées aux lecteurs"
+pourquoi = "Aucun fait rapporté : c'est la rédaction qui pose une question (un « appel à témoins » de la gendarmerie, lui, est une information et reste)"
+exemple = "La Dépêche : « APPEL À TÉMOIGNAGES : Vous avez déjà été victime d'un accident avec un sanglier, racontez-nous »"
+champs = ["titre"]
+motif = 'appel à témoignages?|racontez-nous|donnez-nous votre avis|\bsondage\b.*\bvotez\b|^votez\b'
+
+[[regle]]
+id = "R09_conso_lifestyle"
+type = "motif"
+description = "Guides d'achat, bons plans, voyages, lifestyle et sélections commerciales"
+pourquoi = "Contenu de service quasi commercial et intemporel, hors actualité"
+exemple = "Le Figaro /voyages/ : « Ski en janvier : 10 beaux hôtels des Alpes à réserver… »"
+champs = ["titre", "lien"]
+motif = '/voyages?/|/lifestyle/|/magazine-lifestyle/|/bons-plans/|/shopping/|/guide-d-achat|nos conseils pour|notre sélection|notre palmarès|nos idées cadeaux|idées? cadeaux?|bons? plans?\b|code promo'
+
+[[regle]]
+id = "R10_agenda_recap"
+type = "motif"
+description = "Récapitulatifs et agendas : l'actu du matin, résumé ou bilan du jour, sorties cinéma"
+pourquoi = "Reprend des sujets déjà présents ailleurs : ferait des doublons dans les thèmes"
+exemple = "Libération : « Déclaration finale du G20… L'actu de ce mercredi 16 décembre au matin »"
+champs = ["titre"]
+motif = 'l.actu de ce|ce qu.il faut retenir|le (?:résumé|bilan|point) (?:de ce|du) (?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)|sorties cinéma|à voir ce week-end|que faire ce week-end'
+
+[[regle]]
+id = "R11_galerie"
+type = "motif"
+description = "Galeries photo et diaporamas sans texte exploitable"
+pourquoi = "Pas de texte à résumer ni à regrouper"
+exemple = "Sud Ouest : « Le château de Puymartin… sous toutes les coutures en images » (résumé « PORTFOLIO - »)"
+champs = ["titre", "resume"]
+motif = '^portfolio\b|^diaporama\b|en images$|en photos$|^\(?photos\)? ?[-:.]'
+
+[[regle]]
+id = "R12_question_sans_resume"
+type = "resume_vide_question"
+description = "Titre en forme de question et résumé vide (sondage lecteurs)"
+pourquoi = "Un sondage n'a rien à résumer ; un résumé vide seul est gardé (rare, Le Figaro)"
+exemple = "Le Figaro : « Le RN doit-il assister à l'hommage national à Ginette Kolinka ? » (résumé vide)"
+
+# --- Doublons (toujours en dernier : on compte d'abord la vraie raison d'un rejet) ------------
+
+[[regle]]
+id = "R13_doublon_exact"
+type = "doublon_exact"
+description = "Même article déjà gardé : même chemin de lien sur un autre domaine, ou même titre normalisé"
+pourquoi = "Les titres d'un même groupe (EBRA) et les reprises de dépêches publient le même texte"
+exemple = "L'Est Républicain et Le Progrès : /societe/2026/12/16/hemorragies-aux-yeux… sur les deux domaines"
+fenetre_heures = 72   # on compare aux articles gardés depuis 3 jours
+
+[[regle]]
+id = "R14_doublon_proche"
+type = "doublon_proche"
+description = "Titre presque identique à un article déjà gardé (indice de Jaccard sur les mots ≥ seuil)"
+pourquoi = "Dépêche d'agence reprise par plusieurs titres avec deux ou trois mots changés"
+exemple = "Le Monde / Sud Ouest : « Le militant d'extrême droite britannique Tommy Robinson condamné à un an de prison… »"
+fenetre_heures = 72
+seuil = 0.7       # 0,7 : 2 mots différents sur 12 restent un doublon
+min_mots = 5      # en dessous, deux titres courts se ressemblent trop facilement

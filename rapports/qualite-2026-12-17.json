@@ -1,0 +1,190 @@
+{
+  "jour": "2026-12-17",
+  "genere_le": "2026-12-17T13:30:14+00:00",
+  "entres": 326,
+  "gardes": 304,
+  "rejetes": 22,
+  "par_source": [
+    {
+      "source": "L'Est Républicain",
+      "entres": 23,
+      "gardes": 21,
+      "rejetes": 2,
+      "regle_principale": "R01_titre_invalide"
+    },
+    {
+      "source": "La Croix",
+      "entres": 41,
+      "gardes": 40,
+      "rejetes": 1,
+      "regle_principale": "R05_horoscope_rituel"
+    },
+    {
+      "source": "La Dépêche du Midi",
+      "entres": 90,
+      "gardes": 88,
+      "rejetes": 2,
+      "regle_principale": "R06_programme_tv"
+    },
+    {
+      "source": "Le Figaro",
+      "entres": 25,
+      "gardes": 24,
+      "rejetes": 1,
+      "regle_principale": "R13_doublon_exact"
+    },
+    {
+      "source": "Le Monde",
+      "entres": 49,
+      "gardes": 48,
+      "rejetes": 1,
+      "regle_principale": "R14_doublon_proche"
+    },
+    {
+      "source": "Le Progrès",
+      "entres": 23,
+      "gardes": 18,
+      "rejetes": 5,
+      "regle_principale": "R13_doublon_exact"
+    },
+    {
+      "source": "Libération",
+      "entres": 47,
+      "gardes": 38,
+      "rejetes": 9,
+      "regle_principale": "R09_conso_lifestyle"
+    },
+    {
+      "source": "Sud Ouest",
+      "entres": 28,
+      "gardes": 27,
+      "rejetes": 1,
+      "regle_principale": "R14_doublon_proche"
+    }
+  ],
+  "par_regle": [
+    {
+      "regle": "R14_doublon_proche",
+      "rejetes": 5
+    },
+    {
+      "regle": "R13_doublon_exact",
+      "rejetes": 4
+    },
+    {
+      "regle": "R01_titre_invalide",
+      "rejetes": 3
+    },
+    {
+      "regle": "R09_conso_lifestyle",
+      "rejetes": 3
+    },
+    {
+      "regle": "R04_publi",
+      "rejetes": 2
+    },
+    {
+      "regle": "R06_programme_tv",
+      "rejetes": 2
+    },
+    {
+      "regle": "R03_date_future",
+      "rejetes": 1
+    },
+    {
+      "regle": "R05_horoscope_rituel",
+      "rejetes": 1
+    },
+    {
+      "regle": "R10_agenda_recap",
+      "rejetes": 1
+    }
+  ],
+  "top5": [
+    {
+      "regle": "R09_conso_lifestyle",
+      "source": "Libération",
+      "rejetes": 3,
+      "exemple": "«Pimples patches», ces pansements qui mettent des étoiles plein la tête et «romantisent» l’acné",
+      "detail": "lien : « /lifestyle/ »"
+    },
+    {
+      "regle": "R13_doublon_exact",
+      "source": "Le Progrès",
+      "rejetes": 3,
+      "exemple": "Justice. François Bayrou à nouveau relaxé, en appel, dans l'affaire des assistants d'eurodéputés MoDem",
+      "detail": "même chemin /faits-divers-justice/2026/12/17/francois-bayrou-a-nouveau-relaxe-en-appel-dans…"
+    },
+    {
+      "regle": "R14_doublon_proche",
+      "source": "Libération",
+      "rejetes": 3,
+      "exemple": "Le Parlement adopte l’imprescriptibilité des crimes sexuels commis sur des mineurs",
+      "detail": "Jaccard 0.83"
+    },
+    {
+      "regle": "R01_titre_invalide",
+      "source": "L'Est Républicain",
+      "rejetes": 2,
+      "exemple": "Vidéo. $content.TitleNoTags",
+      "detail": "gabarit non rempli : « $content. »"
+    },
+    {
+      "regle": "R04_publi",
+      "source": "Libération",
+      "rejetes": 2,
+      "exemple": "Habitabilité : et si la nature nous sauvait ?",
+      "detail": "lien : « /forums/ »"
+    }
+  ],
+  "controles": [
+    {
+      "nom": "aucun_doublon_de_lien",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "aucun_titre_vide",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "aucune_date_future",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "extrait_borne",
+      "ok": true,
+      "valeur": 300.0,
+      "seuil": 300.0
+    },
+    {
+      "nom": "fraicheur_collecte_h",
+      "ok": true,
+      "valeur": 0.00074151,
+      "seuil": 2.0
+    },
+    {
+      "nom": "taux_rejet_max_par_source",
+      "ok": true,
+      "valeur": 0.2807017543859649,
+      "seuil": 0.8
+    },
+    {
+      "nom": "tout_brut_traite",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "volume_24h",
+      "ok": true,
+      "valeur": 722.0,
+      "seuil": 30.0
+    }
+  ]
+}

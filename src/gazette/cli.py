@@ -10,6 +10,7 @@ import httpx
 from gazette import __version__
 from gazette.collecte import FluxIllisibleError
 from gazette.config import load_settings
+from gazette.regles import ReglesInvalidesError
 from gazette.sources import SourcesInvalidesError, lire_sources, verifier_couverture
 
 log = logging.getLogger("gazette")
@@ -191,6 +192,78 @@ def cmd_tester_flux(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- Nettoyage et qualité (TD 4) --------------------------------------------------------------
+
+
+def cmd_nettoyer(_args: argparse.Namespace) -> int:
+    from gazette import nettoyage, regles
+
+    url = _base_requise()
+    if not url:
+        return 2
+    nettoyage.executer(url, regles.charger())
+    return 0
+
+
+def cmd_controler(args: argparse.Namespace) -> int:
+    from gazette import controles
+
+    settings = load_settings()
+    url = _base_requise()
+    if not url:
+        return 2
+    seuil = settings.seuil_taux_rejet if args.seuil_taux_rejet is None else args.seuil_taux_rejet
+    liste = controles.controles(seuil, settings.volume_min_24h, settings.fraicheur_heures)
+    resultats = controles.executer(url, liste, settings.fichier_metriques, settings.discord_webhook)
+    en_echec = [r.controle.nom for r in resultats if not r.ok]
+    if en_echec:
+        log.error("%d contrôle(s) en échec : %s", len(en_echec), ", ".join(en_echec))
+        return 1  # tâche rouge dans Airflow
+    log.info("%d contrôles ok", len(resultats))
+    return 0
+
+
+def cmd_rapport(args: argparse.Namespace) -> int:
+    from datetime import UTC, date, datetime
+
+    from gazette import rapport, regles
+
+    settings = load_settings()
+    url = _base_requise()
+    if not url:
+        return 2
+    jour = date.fromisoformat(args.jour) if args.jour else datetime.now(UTC).date()
+    descriptions = {r.id: r.description for r in regles.charger().regles}
+    r = rapport.construire(url, jour, descriptions)
+    chemin = rapport.ecrire(r, settings.dossier_rapports)
+    log.info("rapport %s : %d entrés, %d gardés, %d rejetés", chemin, r.entres, r.gardes, r.rejetes)
+    return 0
+
+
+def cmd_regles(_args: argparse.Namespace) -> int:
+    """Affiche les règles en tableau markdown (à coller dans docs/qualite.md)."""
+    from gazette import regles
+
+    jeu = regles.charger()
+    print(f"Version des règles : {jeu.version}\n")
+    print("| Id | Ce qu'elle écarte | Pourquoi | Exemple réel |")
+    print("|---|---|---|---|")
+    for r in jeu.regles:
+        print(f"| `{r.id}` | {r.description} | {r.pourquoi} | {r.exemple} |")
+    return 0
+
+
+def cmd_retention(_args: argparse.Namespace) -> int:
+    from gazette import retention
+
+    settings = load_settings()
+    url = _base_requise()
+    if not url:
+        return 2
+    retention.executer(url, settings.dossier_bruts, settings.retention_jours)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="gazette", description=__doc__)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -220,17 +293,42 @@ def build_parser() -> argparse.ArgumentParser:
     )
     tester.add_argument("urls", nargs="+", help="adresses des flux à tester")
     tester.set_defaults(func=cmd_tester_flux)
+    sub.add_parser(
+        "nettoyer", help="normalise les items bruts et remplit articles_propres / rejets (TD 4)"
+    ).set_defaults(func=cmd_nettoyer)
+    controler = sub.add_parser(
+        "controler", help="vérifie les faits de qualité, publie les métriques, alerte"
+    )
+    controler.add_argument(
+        "--seuil-taux-rejet",
+        type=float,
+        help="remplace GAZETTE_SEUIL_TAUX_REJET pour ce passage (ex. 0.05 pour tester l'alerte)",
+    )
+    controler.set_defaults(func=cmd_controler)
+    rapport = sub.add_parser("rapport", help="écrit le rapport de qualité du jour")
+    rapport.add_argument("--jour", help="AAAA-MM-JJ (défaut : aujourd'hui, en UTC)")
+    rapport.set_defaults(func=cmd_rapport)
+    sub.add_parser("regles", help="affiche les règles d'exclusion").set_defaults(func=cmd_regles)
+    sub.add_parser(
+        "retention", help="supprime les items bruts trop anciens, retire les données personnelles"
+    ).set_defaults(func=cmd_retention)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    # httpx journalise chaque URL appelée en INFO : celle du webhook Discord contient son jeton
+    # secret, qui finirait dans les journaux d'Airflow. On ne garde que ses avertissements.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     args = build_parser().parse_args(argv)
     try:
         code: int = args.func(args)
         return code
     except SourcesInvalidesError as e:
         log.error("sources.csv invalide : %s", e)
+        return 1
+    except ReglesInvalidesError as e:
+        log.error("regles.toml invalide : %s", e)
         return 1
     except FluxIllisibleError as e:
         log.error("%s", e)

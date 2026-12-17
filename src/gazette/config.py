@@ -20,6 +20,14 @@ class Settings:
     attente_s: float = 2.0  # première attente du backoff, doublée à chaque essai
     seuil_sommeil: int = 3  # échecs consécutifs avant la mise en sommeil
     sommeil_heures: int = 6
+    # --- Nettoyage et qualité (TD 4) ---
+    dossier_rapports: Path = Path("rapports")  # rapports/qualite-AAAA-MM-JJ.md
+    fichier_metriques: Path = Path("metriques/qualite.prom")  # lu par Prometheus au TD 8
+    discord_webhook: str | None = None  # secret : seulement dans .env
+    seuil_taux_rejet: float = 0.8  # contrôle : part maximale de rejets d'une source sur 24 h
+    volume_min_24h: int = 30  # contrôle : articles propres attendus au minimum sur 24 h
+    fraicheur_heures: float = 2  # contrôle : âge maximal de la dernière collecte réussie
+    retention_jours: int = 90  # items bruts (table et fichiers) supprimés au-delà
 
 
 def load_settings() -> Settings:
@@ -35,4 +43,11 @@ def load_settings() -> Settings:
         attente_s=float(env("GAZETTE_ATTENTE_S", "2")),
         seuil_sommeil=int(env("GAZETTE_SEUIL_SOMMEIL", "3")),
         sommeil_heures=int(env("GAZETTE_SOMMEIL_HEURES", "6")),
+        dossier_rapports=Path(env("GAZETTE_DOSSIER_RAPPORTS", "rapports")),
+        fichier_metriques=Path(env("GAZETTE_FICHIER_METRIQUES", "metriques/qualite.prom")),
+        discord_webhook=env("GAZETTE_DISCORD_WEBHOOK") or None,
+        seuil_taux_rejet=float(env("GAZETTE_SEUIL_TAUX_REJET", "0.8")),
+        volume_min_24h=int(env("GAZETTE_VOLUME_MIN_24H", "30")),
+        fraicheur_heures=float(env("GAZETTE_FRAICHEUR_HEURES", "2")),
+        retention_jours=int(env("GAZETTE_RETENTION_JOURS", "90")),
     )

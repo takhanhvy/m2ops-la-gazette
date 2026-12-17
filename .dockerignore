@@ -8,7 +8,8 @@
 .mypy_cache
 .coverage
 data
-docs
 infra
 mlruns
 articles_bruts
+rapports
+metriques

@@ -1,4 +1,5 @@
-"""DAG « collecte » : toutes les 30 minutes, lit les flux RSS actifs et remplit articles_bruts.
+"""DAG « collecte » : toutes les 30 minutes, lit les flux RSS actifs (articles_bruts), les nettoie
+(articles_propres / rejets), vérifie la qualité des données et écrit le rapport du jour.
 
 Chaque tâche appelle la commande `gazette`, installée dans l'image Airflow (airflow/Dockerfile).
 La base de La gazette est donnée par la variable d'environnement DATABASE_URL des conteneurs.
@@ -13,7 +14,7 @@ GAZETTE = "/opt/gazette/venv/bin/gazette"
 
 with DAG(
     dag_id="collecte",
-    description="Collecte des flux RSS vers articles_bruts, toutes les 30 min",
+    description="Collecte, nettoyage et contrôles de qualité, toutes les 30 min",
     schedule="*/30 * * * *",  # cron : aux minutes 0 et 30 de chaque heure (heure de Paris)
     start_date=datetime(2026, 12, 1),
     catchup=False,  # pas de rattrapage des créneaux passés : un flux ne garde pas son historique
@@ -23,7 +24,7 @@ with DAG(
         "retry_delay": timedelta(minutes=2),
         "execution_timeout": timedelta(minutes=20),  # 8 sources x 3 essais au pire
     },
-    tags=["td3", "collecte"],
+    tags=["td3", "td4", "collecte", "qualite"],
     doc_md=__doc__,
 ) as dag:
     # 1. Met le schéma de la base à jour (migrations versionnées, sans effet si déjà fait).
@@ -47,4 +48,29 @@ with DAG(
         bash_command=f"{GAZETTE} collect",
     )
 
-    migrer >> charger_sources >> collecter
+    # 4. Normalise les nouveaux items bruts et applique les règles d'exclusion (regles.toml) :
+    #    chacun va dans articles_propres ou dans rejets (avec l'id de la règle).
+    nettoyer = BashOperator(
+        task_id="nettoyer",
+        bash_command=f"{GAZETTE} nettoyer",
+    )
+
+    # 5. Vérifie des faits sur les données (aucune date future, taux de rejet par source…),
+    #    publie les métriques (metriques/qualite.prom) et alerte sur Discord si un fait devient
+    #    faux. Rouge tant qu'un contrôle échoue ; pas de nouvel essai (le fait ne changera pas
+    #    en 2 minutes).
+    controler = BashOperator(
+        task_id="controler",
+        bash_command=f"{GAZETTE} controler",
+        retries=0,
+    )
+
+    # 6. Réécrit rapports/qualite-AAAA-MM-JJ.md, même si un contrôle a échoué (all_done) :
+    #    c'est justement là qu'on a besoin du rapport.
+    rapport = BashOperator(
+        task_id="rapport",
+        bash_command=f"{GAZETTE} rapport",
+        trigger_rule="all_done",
+    )
+
+    migrer >> charger_sources >> collecter >> nettoyer >> controler >> rapport

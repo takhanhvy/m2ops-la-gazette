@@ -65,9 +65,28 @@ def date_utc(entree: Any) -> datetime | None:
     return None
 
 
+# Noms d'auteurs et de photographes : données personnelles, jamais stockées (TD 4, conformité).
+CHAMPS_PERSONNELS = frozenset(
+    {
+        "author",
+        "author_detail",
+        "authors",
+        "contributors",
+        "credit",
+        "media_credit",
+        "publisher_detail",
+    }
+)
+
+
 def payload_json(entree: Any) -> dict[str, Any]:
-    """L'entrée feedparser en dictionnaire JSON (sans les *_parsed, doublons des dates texte)."""
-    brut = {cle: valeur for cle, valeur in entree.items() if not cle.endswith("_parsed")}
+    """L'entrée feedparser en dictionnaire JSON, sans les *_parsed (doublons des dates texte)
+    ni les champs personnels (auteurs, crédits photo)."""
+    brut = {
+        cle: valeur
+        for cle, valeur in entree.items()
+        if not cle.endswith("_parsed") and cle not in CHAMPS_PERSONNELS
+    }
     resultat: dict[str, Any] = json.loads(json.dumps(brut, default=str, ensure_ascii=False))
     return resultat
 
