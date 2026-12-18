@@ -1,4 +1,6 @@
-# CI de La gazette : lint -> tests -> build de l'image, publiée sur GHCR à chaque push sur main.
+# CI de La gazette : lint, tests et évaluation du modèle -> build de l'image, publiée sur GHCR à
+# chaque push sur main. TD 6 : une PR qui change un paramètre du modèle est évaluée sur les
+# articles d'hier (job evaluation) ; recalée, elle ne peut pas être mergée.
 name: CI
 
 on:
@@ -80,8 +82,52 @@ jobs:
           name: rapport-tests
           path: pytest-report.xml
 
+  # TD 6 : la configuration de la PR (config/clustering.yaml) est évaluée sur les articles d'hier
+  # (eval/jeu-hier.jsonl) avec le vrai modèle et les seuils de config/evaluation.yaml. Rouge si
+  # recalée. Le rapport s'affiche dans le résumé du run (onglet Summary). Après le merge, le
+  # pipeline inscrit la nouvelle version, la réévalue sur les données du moment et la promeut.
+  evaluation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # pour comparer avec la branche cible
+      - name: Version augmentée si un paramètre change
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          if git diff --quiet "$BASE"...HEAD -- config/clustering.yaml config/mots_vides_fr.txt; then
+            echo "Paramètres du modèle inchangés."
+          elif git diff "$BASE"...HEAD -- config/clustering.yaml | grep -q '^+version:'; then
+            echo "Paramètres changés, version augmentée : ok."
+          else
+            echo "::error file=config/clustering.yaml::paramètres changés sans augmenter version"
+            exit 1
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Installation des dépendances
+        run: pip install -r requirements-dev.txt -e .
+      - name: Cache du modèle d'embeddings
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ hashFiles('config/clustering.yaml') }}
+          restore-keys: hf-
+      - name: Évaluation sur les articles d'hier
+        run: |
+          test -s eval/jeu-hier.jsonl || {
+            echo "::error file=eval/jeu-hier.jsonl::jeu absent : gazette exporter-jeu (eval/README.md)"
+            exit 1
+          }
+          gazette evaluer --rapport "$GITHUB_STEP_SUMMARY"
+
   build:
-    needs: [lint, test]
+    needs: [lint, test, evaluation]
     runs-on: ubuntu-latest
     permissions:
       contents: read

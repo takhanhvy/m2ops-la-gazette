@@ -1,4 +1,5 @@
-"""Doublures pour les tests des thèmes : un encodeur déterministe et un suivi en mémoire."""
+"""Doublures pour les tests des thèmes : un encodeur déterministe, un suivi en mémoire, et
+(TD 6) des configurations de test et un passage du pipeline."""
 
 import hashlib
 import json
@@ -6,9 +7,11 @@ from pathlib import Path
 
 import numpy as np
 
+from gazette import deploiement, themes
+from gazette.evaluation import ConfigEvaluation, Seuils
 from gazette.modeles import Article
 from gazette.themes import mots
-from tests.conftest import RACINE
+from tests.conftest import MAINTENANT, RACINE
 
 FIXTURE = RACINE / "tests" / "fixtures" / "articles_10.json"
 
@@ -79,3 +82,39 @@ class FauxSuivi:
 
     def terminer(self, reussi):
         self.runs[-1]["reussi"] = reussi
+
+    def annoter(self, run_id, metriques, etiquettes):
+        self.annotations = getattr(self, "annotations", [])
+        self.annotations.append((run_id, metriques, etiquettes))
+
+
+YAML = (RACINE / "config" / "clustering.yaml").read_text(encoding="utf-8")
+MOTS = (RACINE / "config" / "mots_vides_fr.txt").read_text(encoding="utf-8")
+# Sur dix articles : 2 thèmes de 4 et 2 articles en bruit. Seuils adaptés à cette taille.
+EVALUATION = ConfigEvaluation(
+    "test",
+    "0" * 64,
+    Seuils(nb_articles_min=5, nb_themes_min=2, part_plus_gros_theme_max=0.6, silhouette_min=0.0),
+)
+
+
+def config(version: str, min_cluster_size: int = 3) -> themes.Config:
+    texte = YAML.replace('version: "2026-12-17.1"', f'version: "{version}"').replace(
+        "min_cluster_size: 4", f"min_cluster_size: {min_cluster_size}"
+    )
+    return themes.config_depuis_textes(texte, MOTS, f"test:{version}")
+
+
+SUIVI: list[FauxSuivi] = []  # remis à neuf avant chaque test (conftest.suivi_partage)
+
+
+def passage(url, conf, suivi=None, quand=MAINTENANT, par_qui="pipeline"):
+    return deploiement.passage(
+        url,
+        conf,
+        lambda c: FauxEncodeur(c.mots_vides),
+        suivi or SUIVI[0],
+        EVALUATION,
+        par_qui=par_qui,
+        maintenant=quand,
+    )

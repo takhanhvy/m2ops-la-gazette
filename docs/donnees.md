@@ -157,7 +157,34 @@ Clé : `(article_id, modele, revision)`. `article_id` référence `articles_prop
 
 `articles_themes` : clé `(run_id, article_id)`, `theme_id` (vide = bruit : article isolé), `probabilite` (force d'appartenance donnée par HDBSCAN). Chaque run garde ses propres thèmes : on compare deux runs sans rien écraser.
 
-La vue `themes_du_jour` donne les thèmes du dernier run terminé, avec son `run_id`.
+La vue `themes_du_jour` donne les thèmes du dernier run terminé **et non recalé**, avec son `run_id`.
+
+## Évaluation et registre (TD 6)
+
+Le détail (seuils, promotion, retour arrière) est dans [mlops.md](mlops.md).
+
+Colonnes ajoutées à `runs_themes` : `version` (version du modèle qui a tourné), `role` (`production` ou `candidat`), `verdict` (`accepte`, `revue`, `recale` ; vide pour les runs du TD 5), `motifs` (JSON : liste des seuils franchis ou règles déclenchées).
+
+### `versions_modele` : le registre
+
+| Champ | Type | Description |
+|---|---|---|
+| `version` | texte, clé | champ `version` de `config/clustering.yaml` |
+| `hash_config` | texte, unique | sha256 des deux fichiers (fins de ligne Unix) |
+| `config_yaml`, `mots_vides` | texte | le texte complet des deux fichiers : la version se relit sans le fichier |
+| `modele`, `revision`, `parametres` | texte, JSON | les paramètres lisibles |
+| `statut` | texte | `candidat`, `production` (une seule ligne, index unique), `retiree`, `recalee` |
+| `run_evaluation` | texte | run qui l'a évaluée |
+| `inscrite_le`, `inscrite_par` | date, texte | inscription |
+| `promue_le`, `par_qui`, `motif` | date, texte | dernière mise en service ; dernier changement de statut, par qui, pourquoi |
+
+### `journal_versions` : l'historique du registre
+
+Une ligne par changement de statut, jamais modifiée : `le`, `version`, `action` (`inscription`, `promotion`, `recalage`, `retrait`, `retour_arriere`), `de_statut`, `a_statut`, `par_qui`, `motif`, `run_id`.
+
+### `relectures` : la relecture humaine
+
+Clé `(run_id, article_id)` : `theme` (nom du thème au moment de la relecture), `bien_place` (booléen), `commentaire`, `relu_par`, `relu_le`.
 
 ## `schema_migrations`
 
@@ -167,6 +194,8 @@ Une ligne par migration appliquée : `version`, `nom` du fichier, `applique_le`.
 
 | Chemin | Contenu |
 |---|---|
+| `eval/jeu-hier.jsonl` | articles propres d'une journée (un JSON par ligne : `id, source, lien, titre, titre_cle, extrait, publie_le, rubrique`), évalués par la CI. Commité (dépôt privé). |
+| `relectures/relecture-*.csv` | échantillons relus (séparateur `;`) : `run_id, article_id, source, titre, theme, mots_cles, bien_place, commentaire`. Commités. |
 | `articles_bruts/<source>/<id>.json` | un item : `id, source, lien, titre, resume, publie_le, recupere_le, rubrique, payload` (dates en ISO 8601 UTC). Écrit une seule fois. Ignoré par Git. |
 | `rapports/qualite-AAAA-MM-JJ.md` et `.json` | rapport de qualité du jour (jour UTC), réécrit à chaque passage : entrés, gardés, rejetés par règle et par source, top 5 des rejets, contrôles |
 | `metriques/qualite.prom` | métriques au format Prometheus, réécrites à chaque contrôle. Ignoré par Git. |

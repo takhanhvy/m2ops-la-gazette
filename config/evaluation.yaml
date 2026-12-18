@@ -1,0 +1,38 @@
+# Évaluation automatique des thèmes du jour (TD 6), lue à chaque run par `gazette themes`
+# et en CI par `gazette evaluer`. Seuils choisis par l'équipe le 18/12/2026, à partir du premier
+# run réel (406 articles, 25 thèmes, 47 % de bruit, silhouette 0,281).
+#
+# Trois verdicts, enregistrés sur le run (runs_themes.verdict et étiquette MLflow « verdict ») :
+#   accepte : tous les seuils sont tenus, les thèmes sont publiés ;
+#   revue   : une règle de dérive est déclenchée ; les thèmes sont publiés, un humain doit regarder ;
+#   recale  : un seuil est franchi ; le run n'écrit PAS de thèmes, ceux d'avant restent affichés.
+# Une version candidate recalée n'est pas promue.
+version: "2026-12-18.1"
+
+# --- Recalé si une seule de ces conditions est vraie ----------------------------------------
+seuils:
+  nb_articles_min: 50            # trop peu d'articles : le regroupement ne veut rien dire
+  part_bruit_max: 0.65           # plus de 65 % d'articles sans thème : l'édition perd ses sujets
+  silhouette_min: 0.15           # thèmes mal séparés (hors bruit, distance cosinus)
+  part_plus_gros_theme_max: 0.15 # un thème géant qui avale plus de 15 % des articles classés
+  nb_themes_min: 5
+  nb_themes_max: 60
+
+# --- Dérive : verdict « revue » ----------------------------------------------------------------
+# La presse change de sujets tous les jours : une mauvaise journée n'est pas une alerte. Une
+# règle se déclenche si elle est franchie par le run ET par la médiane des runs en service des
+# (jours_consecutifs - 1) jours précédents (jours calendaires UTC, sans trou).
+derive:
+  jours_consecutifs: 2
+  silhouette_min: 0.22
+  part_bruit_max: 0.55
+  # Nombre de thèmes qui s'écarte de plus de 50 % de la médiane des 7 jours d'avant.
+  nb_themes_ecart_max: 0.5
+  jours_reference: 7
+
+# --- Relecture humaine (`gazette relecture`) ---------------------------------------------------
+# Un échantillon d'articles classés, tiré au hasard ; chacun est jugé bien ou mal placé.
+# En dessous du minimum, le run passe en « revue ».
+relecture:
+  taille_echantillon: 10
+  bien_places_min: 7

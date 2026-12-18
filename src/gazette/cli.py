@@ -4,16 +4,26 @@ import argparse
 import logging
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
 
 from gazette import __version__
 from gazette.collecte import FluxIllisibleError
 from gazette.config import load_settings
+from gazette.deploiement import AucuneVersionError
+from gazette.evaluation import EvaluationInvalideError
+from gazette.registre import RegistreError
 from gazette.regles import ReglesInvalidesError
+from gazette.relecture import RelectureInvalideError
 from gazette.sources import SourcesInvalidesError, lire_sources, verifier_couverture
 from gazette.suivi import SuiviIndisponibleError
 from gazette.themes import ConfigInvalideError
+
+if TYPE_CHECKING:
+    from gazette.embeddings import Encodeur
+    from gazette.modeles import Article
+    from gazette.themes import Config
 
 log = logging.getLogger("gazette")
 
@@ -269,9 +279,18 @@ def cmd_retention(_args: argparse.Namespace) -> int:
 # --- Thèmes du jour (TD 5) ---------------------------------------------------------------------
 
 
-def cmd_themes(args: argparse.Namespace) -> int:
-    from gazette import themes
+def _fabrique_encodeur(config: "Config") -> "Encodeur":
     from gazette.embeddings import EncodeurST
+
+    return EncodeurST(config.modele, config.revision, config.taille_lot)
+
+
+def cmd_themes(args: argparse.Namespace) -> int:
+    """Un passage : inscrire la config du fichier, évaluer une candidate, faire tourner la
+    version en service (TD 6, voir deploiement.py). Code 1 si les thèmes n'ont pas été mis à
+    jour (run en service recalé) : la tâche Airflow passe au rouge."""
+    from gazette import deploiement, themes
+    from gazette.evaluation import charger_evaluation
     from gazette.suivi import SuiviMlflow
 
     settings = load_settings()
@@ -279,8 +298,14 @@ def cmd_themes(args: argparse.Namespace) -> int:
     if not url:
         return 2
     config = themes.charger_config(Path(args.config) if args.config else settings.config_themes)
-    encodeur = EncodeurST(config.modele, config.revision, config.taille_lot)
-    themes.executer(url, config, encodeur, SuiviMlflow())
+    evaluation = charger_evaluation(settings.config_evaluation)
+    runs = deploiement.passage(url, config, _fabrique_encodeur, SuiviMlflow(), evaluation)
+    dernier = runs[-1]
+    if dernier["verdict"] == "recale":
+        log.error("run %s recalé : %s", dernier["run_id"], " ; ".join(dernier["motifs"]))
+        return 1
+    if dernier["verdict"] == "revue":
+        log.warning("run %s à revoir : %s", dernier["run_id"], " ; ".join(dernier["motifs"]))
     return 0
 
 
@@ -306,12 +331,255 @@ def cmd_themes_du_jour(_args: argparse.Namespace) -> int:
     print(
         f"{len(themes)} thèmes, bruit {100 * m.get('part_bruit', 0):.0f} %, silhouette "
         + (f"{silhouette:.3f}" if silhouette is not None else "-")
+        + f" ; verdict {run['verdict'] or '-'}"
+        + (f" ({' ; '.join(run['motifs'])})" if run["motifs"] else "")
         + "\n"
     )
     for nom, mots_cles, taille, titres in themes:
         print(f"- {nom} ({taille} articles) : {', '.join(mots_cles)}")
         for titre in (titres or [])[:3]:
             print(f"    · {titre}")
+    return 0
+
+
+# --- Évaluation, registre, relecture (TD 6) -----------------------------------------------------
+
+
+def cmd_exporter_jeu(args: argparse.Namespace) -> int:
+    """Exporte les articles propres d'une journée (UTC) en JSON Lines : le jeu « hier » que la
+    CI évalue à chaque PR qui touche au modèle."""
+    import json
+    from dataclasses import asdict
+    from datetime import UTC, date, datetime, timedelta
+
+    from gazette import db
+
+    settings = load_settings()
+    url = _base_requise()
+    if not url:
+        return 2
+    jour = date.fromisoformat(args.jour) if args.jour else datetime.now(UTC).date() - timedelta(1)
+    debut = datetime(jour.year, jour.month, jour.day, tzinfo=UTC)
+    articles = db.articles_fenetre(url, debut, debut + timedelta(days=1))
+    sortie = Path(args.sortie) if args.sortie else settings.jeu_evaluation
+    sortie.parent.mkdir(parents=True, exist_ok=True)
+    with sortie.open("w", encoding="utf-8", newline="\n") as f:
+        for a in articles:
+            f.write(json.dumps(asdict(a), ensure_ascii=False, default=str) + "\n")
+    log.info("%d articles du %s écrits dans %s", len(articles), jour, sortie)
+    return 0 if articles else 1
+
+
+def lire_jeu(chemin: Path) -> "list[Article]":
+    import json
+    from datetime import datetime
+
+    from gazette.modeles import Article
+
+    articles = []
+    for ligne in chemin.read_text(encoding="utf-8").splitlines():
+        if ligne.strip():
+            d = json.loads(ligne)
+            d["publie_le"] = datetime.fromisoformat(d["publie_le"]) if d["publie_le"] else None
+            articles.append(Article(**d))
+    return sorted(articles, key=lambda a: a.id)
+
+
+def cmd_evaluer(args: argparse.Namespace) -> int:
+    """Évalue une configuration sur un jeu d'articles, sans base ni MLflow (la CI). Écrit un
+    rapport Markdown ; code 1 si la configuration est recalée."""
+    from gazette import themes
+    from gazette.evaluation import charger_evaluation, evaluer
+
+    settings = load_settings()
+    config = themes.charger_config(Path(args.config) if args.config else settings.config_themes)
+    regles = charger_evaluation(
+        Path(args.evaluation) if args.evaluation else settings.config_evaluation
+    )
+    jeu = Path(args.jeu) if args.jeu else settings.jeu_evaluation
+    articles = lire_jeu(jeu)
+    from gazette.embeddings import texte_article
+
+    vecteurs = _fabrique_encodeur(config).encoder(
+        [texte_article(a.titre, a.extrait) for a in articles]
+    )
+    res = themes.calculer(articles, vecteurs, config)
+    verdict = evaluer(res.mesures, regles)
+    dates = sorted(a.publie_le for a in articles if a.publie_le)
+    periode = f"{dates[0]:%d/%m/%Y %H:%M} -> {dates[-1]:%d/%m/%Y %H:%M} UTC" if dates else "-"
+    s = regles.seuils
+    m = res.mesures
+    sil = m["silhouette"]
+    lignes = [
+        f"## Évaluation de la version {config.version} : **{verdict.verdict}**",
+        "",
+        f"Jeu `{jeu}` : {len(articles)} articles ({periode}). Empreinte de la config "
+        f"`{config.hash[:12]}`, seuils `{regles.version}`.",
+        "",
+        "| Métrique | Valeur | Seuil |",
+        "|---|---|---|",
+        f"| articles | {m['nb_articles']:g} | ≥ {s.nb_articles_min} |",
+        f"| thèmes | {m['nb_themes']:g} | {s.nb_themes_min} à {s.nb_themes_max} |",
+        f"| part de bruit | {m['part_bruit'] or 0:.1%} | ≤ {s.part_bruit_max:.0%} |",
+        f"| silhouette | {f'{sil:.3f}' if sil is not None else '-'} | ≥ {s.silhouette_min} |",
+        f"| plus gros thème | {m['part_plus_gros_theme'] or 0:.1%} | "
+        f"≤ {s.part_plus_gros_theme_max:.0%} |",
+        f"| taille médiane | {m['taille_mediane']:g} | |",
+        f"| sources par thème (médiane) | {m.get('sources_par_theme_mediane') or 0:g} | |",
+        "",
+    ]
+    if verdict.motifs:
+        lignes += ["Motifs : " + " ; ".join(verdict.motifs), ""]
+    lignes += ["Les 10 plus gros thèmes :", ""]
+    lignes += [f"- {nom} ({taille})" for _, nom, _, taille in res.themes[:10]]
+    rapport = "\n".join(lignes) + "\n"
+    print(rapport)
+    if args.rapport:
+        with Path(args.rapport).open("a", encoding="utf-8") as f:
+            f.write(rapport)
+    return 1 if verdict.verdict == "recale" else 0
+
+
+def cmd_relecture_tirer(args: argparse.Namespace) -> int:
+    from gazette import db, relecture
+    from gazette.evaluation import charger_evaluation
+
+    settings = load_settings()
+    url = _base_requise()
+    if not url:
+        return 2
+    run = db.run_publie(url, args.run)
+    if run is None:
+        log.error("aucun run publié%s", f" avec l'id {args.run}" if args.run else "")
+        return 1
+    taille = charger_evaluation(settings.config_evaluation).relecture.taille_echantillon
+    echantillon = relecture.tirer(url, run["run_id"], taille, args.graine)
+    sortie = (
+        Path(args.sortie)
+        if args.sortie
+        else settings.dossier_relectures
+        / f"relecture-{run['fin']:%Y%m%d-%H%M}-{run['run_id'][:8]}.csv"
+    )
+    relecture.ecrire(sortie, run["run_id"], echantillon)
+    log.info(
+        "%d articles du run %s (version %s) à relire dans %s : remplir bien_place (oui / non), "
+        "puis `gazette relecture importer`",
+        len(echantillon),
+        run["run_id"],
+        run["version"],
+        sortie,
+    )
+    return 0
+
+
+def cmd_relecture_importer(args: argparse.Namespace) -> int:
+    import os
+
+    from gazette import relecture
+    from gazette.evaluation import charger_evaluation
+    from gazette.suivi import SuiviMlflow
+
+    settings = load_settings()
+    url = _base_requise()
+    if not url:
+        return 2
+    run_id, jugements = relecture.lire(Path(args.fichier))
+    regles = charger_evaluation(settings.config_evaluation).relecture
+    suivi = SuiviMlflow() if os.environ.get("MLFLOW_TRACKING_URI") else None
+    if suivi is None:
+        log.warning("MLFLOW_TRACKING_URI non définie : relecture enregistrée en base seulement")
+    bilan = relecture.importer(
+        url, run_id, jugements, regles, args.par or settings.operateur, suivi
+    )
+    texte = f"relecture du run {run_id} : {bilan.bien_places}/{bilan.total} bien placés"
+    if bilan.sous_le_seuil:
+        log.warning("%s, sous le minimum (%d) : run passé en revue", texte, bilan.minimum)
+        return 1
+    log.info("%s (minimum %d) : ok", texte, bilan.minimum)
+    return 0
+
+
+def cmd_version_liste(_args: argparse.Namespace) -> int:
+    from gazette import registre
+
+    url = _base_requise()
+    if not url:
+        return 2
+    versions = registre.lister(url)
+    if not versions:
+        print("Registre vide : le prochain `gazette themes` inscrira config/clustering.yaml.")
+        return 0
+    print(f"{'version':<16} {'statut':<11} {'promue le':<17} {'par':<24} motif")
+    for v in versions:
+        promue = f"{v.promue_le:%d/%m/%Y %H:%M}" if v.promue_le else "-"
+        print(
+            f"{v.version:<16} {v.statut:<11} {promue:<17} {(v.par_qui or '-')[:24]:<24} "
+            f"{v.motif or ''}"
+        )
+    return 0
+
+
+def cmd_version_en_service(_args: argparse.Namespace) -> int:
+    """Quelle version tourne, depuis quand, décidée par qui, avec quels paramètres."""
+    from gazette import registre
+
+    url = _base_requise()
+    if not url:
+        return 2
+    v = registre.en_service(url)
+    if v is None:
+        log.error("aucune version en service")
+        return 1
+    print(f"Version en service : {v.version} (empreinte {v.hash_config[:12]})")
+    if v.promue_le:
+        print(f"Promue le {v.promue_le:%d/%m/%Y %H:%M} UTC par {v.par_qui} : {v.motif}")
+    print(f"Run d'évaluation : {v.run_evaluation or '-'}")
+    for cle, valeur in v.parametres.items():
+        print(f"  {cle} = {valeur}")
+    return 0
+
+
+def cmd_version_journal(args: argparse.Namespace) -> int:
+    from gazette import registre
+
+    url = _base_requise()
+    if not url:
+        return 2
+    for le, version, action, de, a, par_qui, motif, run_id in registre.journal(url, args.n):
+        print(
+            f"{le:%d/%m/%Y %H:%M:%S}  {version:<16} {action:<15} {de or '-'} -> {a}  "
+            f"par {par_qui}"
+            + (f" : {motif}" if motif else "")
+            + (f" [run {run_id}]" if run_id else "")
+        )
+    return 0
+
+
+def cmd_version_promouvoir(args: argparse.Namespace) -> int:
+    from gazette import registre
+
+    url = _base_requise()
+    if not url:
+        return 2
+    par = args.par or load_settings().operateur
+    ancienne = registre.promouvoir(url, args.version, par, args.motif, forcer=args.forcer)
+    print(f"{args.version} en service (remplace {ancienne or 'rien'}), par {par}.")
+    return 0
+
+
+def cmd_version_retour_arriere(args: argparse.Namespace) -> int:
+    """Remet en service la version précédente ; le prochain run l'utilise."""
+    from gazette import registre
+
+    url = _base_requise()
+    if not url:
+        return 2
+    par = args.par or load_settings().operateur
+    quittee, remise = registre.retour_arriere(url, par, args.motif)
+    print(
+        f"Retour arrière : {quittee} -> {remise} (par {par}). "
+        f'Pour revenir : gazette version promouvoir {quittee} --motif "..."'
+    )
     return 0
 
 
@@ -371,6 +639,56 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "themes-du-jour", help="affiche les thèmes du dernier run et le run qui les a produits"
     ).set_defaults(func=cmd_themes_du_jour)
+
+    # --- TD 6 ---
+    exporter = sub.add_parser(
+        "exporter-jeu", help="exporte les articles propres d'une journée pour l'évaluation en CI"
+    )
+    exporter.add_argument("--jour", help="AAAA-MM-JJ, en UTC (défaut : hier)")
+    exporter.add_argument("--sortie", help="fichier JSON Lines (défaut : eval/jeu-hier.jsonl)")
+    exporter.set_defaults(func=cmd_exporter_jeu)
+    evaluer = sub.add_parser(
+        "evaluer", help="évalue une configuration sur un jeu d'articles, sans base (CI)"
+    )
+    evaluer.add_argument("--config", help="défaut : config/clustering.yaml")
+    evaluer.add_argument("--evaluation", help="défaut : config/evaluation.yaml")
+    evaluer.add_argument("--jeu", help="défaut : eval/jeu-hier.jsonl")
+    evaluer.add_argument("--rapport", help="ajoute le rapport Markdown à ce fichier")
+    evaluer.set_defaults(func=cmd_evaluer)
+
+    relire = sub.add_parser("relecture", help="relecture humaine d'un échantillon d'articles")
+    relire_sub = relire.add_subparsers(dest="action", required=True)
+    tirer = relire_sub.add_parser("tirer", help="écrit un échantillon à relire (CSV)")
+    tirer.add_argument("--run", help="run à relire (défaut : le dernier publié)")
+    tirer.add_argument("--sortie", help="fichier CSV (défaut : relectures/relecture-...csv)")
+    tirer.add_argument("--graine", type=int, help="graine du tirage (reproductible)")
+    tirer.set_defaults(func=cmd_relecture_tirer)
+    importer = relire_sub.add_parser("importer", help="enregistre un échantillon relu")
+    importer.add_argument("fichier", help="le CSV rempli (colonne bien_place : oui / non)")
+    importer.add_argument("--par", help="qui a relu (défaut : GAZETTE_OPERATEUR)")
+    importer.set_defaults(func=cmd_relecture_importer)
+
+    version = sub.add_parser("version", help="registre des versions du modèle")
+    version_sub = version.add_subparsers(dest="action", required=True)
+    version_sub.add_parser("liste", help="toutes les versions et leur statut").set_defaults(
+        func=cmd_version_liste
+    )
+    version_sub.add_parser(
+        "en-service", help="la version qui tourne et ses paramètres"
+    ).set_defaults(func=cmd_version_en_service)
+    journal = version_sub.add_parser("journal", help="les derniers changements de statut")
+    journal.add_argument("-n", type=int, default=20, help="nombre de lignes")
+    journal.set_defaults(func=cmd_version_journal)
+    promouvoir = version_sub.add_parser("promouvoir", help="met une version en service")
+    promouvoir.add_argument("version")
+    promouvoir.add_argument("--motif", required=True, help="pourquoi (gardé dans le journal)")
+    promouvoir.add_argument("--par", help="qui (défaut : GAZETTE_OPERATEUR)")
+    promouvoir.add_argument("--forcer", action="store_true", help="accepter une version recalée")
+    promouvoir.set_defaults(func=cmd_version_promouvoir)
+    retour = version_sub.add_parser("retour-arriere", help="remet en service la version précédente")
+    retour.add_argument("--motif", required=True, help="pourquoi (gardé dans le journal)")
+    retour.add_argument("--par", help="qui (défaut : GAZETTE_OPERATEUR)")
+    retour.set_defaults(func=cmd_version_retour_arriere)
     return parser
 
 
@@ -391,6 +709,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except ConfigInvalideError as e:
         log.error("configuration des thèmes invalide : %s", e)
+        return 1
+    except EvaluationInvalideError as e:
+        log.error("configuration de l'évaluation invalide : %s", e)
+        return 1
+    except (RegistreError, AucuneVersionError, RelectureInvalideError) as e:
+        log.error("%s", e)
         return 1
     except SuiviIndisponibleError as e:
         log.error("%s", e)

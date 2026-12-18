@@ -30,6 +30,11 @@ class Settings:
     retention_jours: int = 90  # items bruts (table et fichiers) supprimés au-delà
     # --- Thèmes du jour (TD 5) ---
     config_themes: Path = Path("config/clustering.yaml")  # modèle et paramètres du regroupement
+    # --- Évaluation et registre (TD 6) ---
+    config_evaluation: Path = Path("config/evaluation.yaml")  # seuils, dérive, relecture
+    jeu_evaluation: Path = Path("eval/jeu-hier.jsonl")  # articles d'hier, évalués par la CI
+    dossier_relectures: Path = Path("relectures")  # échantillons à relire (CSV)
+    operateur: str = "inconnu"  # qui lance une commande du registre (tracé dans le journal)
 
 
 def load_settings() -> Settings:
@@ -53,4 +58,8 @@ def load_settings() -> Settings:
         fraicheur_heures=float(env("GAZETTE_FRAICHEUR_HEURES", "2")),
         retention_jours=int(env("GAZETTE_RETENTION_JOURS", "90")),
         config_themes=Path(env("GAZETTE_CONFIG_THEMES", "config/clustering.yaml")),
+        config_evaluation=Path(env("GAZETTE_CONFIG_EVALUATION", "config/evaluation.yaml")),
+        jeu_evaluation=Path(env("GAZETTE_JEU_EVALUATION", "eval/jeu-hier.jsonl")),
+        dossier_relectures=Path(env("GAZETTE_DOSSIER_RELECTURES", "relectures")),
+        operateur=env("GAZETTE_OPERATEUR") or env("USERNAME") or env("USER") or "inconnu",
     )

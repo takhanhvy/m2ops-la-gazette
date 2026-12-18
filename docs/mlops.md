@@ -22,6 +22,11 @@ flowchart LR
 | `config/mots_vides_fr.txt` | mots écartés du nommage |
 | `airflow/dags/collecte.py` | tâche `themes`, lancée après `nettoyer` |
 | migration `004_themes.sql` | tables `embeddings`, `runs_themes`, `themes`, `articles_themes`, vue `themes_du_jour` |
+| `src/gazette/evaluation.py` (TD 6) | seuils, dérive, verdict d'un run |
+| `src/gazette/registre.py`, `deploiement.py` (TD 6) | registre des versions ; un passage : inscrire, évaluer, promouvoir, faire tourner la version en service |
+| `src/gazette/relecture.py` (TD 6) | relecture humaine d'un échantillon |
+| `config/evaluation.yaml` (TD 6) | seuils, règles de dérive, relecture |
+| migration `005_evaluation.sql` (TD 6) | `versions_modele`, `journal_versions`, `relectures`, verdict sur `runs_themes` |
 
 ## Le modèle d'embeddings
 
@@ -53,7 +58,7 @@ Paramètres (dans `config/clustering.yaml`) :
 | `cluster_selection_method` | `eom` | thèmes de tailles variées (`leaf` : plus petits et plus nombreux) |
 | `cluster_selection_epsilon` | 0.0 | > 0 fusionne les thèmes très proches |
 
-Changer un paramètre : modifier le fichier, **augmenter `version`**, et c'est tout (le dossier `config/` est monté dans Airflow, pas besoin de reconstruire l'image). L'empreinte du fichier (`hash_config`) change d'elle-même et apparaît dans le run suivant.
+Changer un paramètre : depuis le TD 6, c'est une **PR** qui modifie le fichier et **augmente `version`** ; la CI l'évalue, le merge la fait promouvoir par le pipeline (voir [Promotion par la CI](#promotion-par-la-ci)). Le dossier `config/` est monté dans Airflow : pas besoin de reconstruire l'image.
 
 ## Le nommage
 
@@ -71,6 +76,7 @@ Chaque run est un run MLflow de l'expérience **`themes-du-jour`**, nommé `them
 | **Métriques** | `nb_themes`, `taille_mediane`, `taille_max`, `part_bruit`, `silhouette` (cosinus, hors bruit), `embeddings_calcules`, `embeddings_en_cache`, `duree_s` | `runs_themes.metriques` |
 | **Artefacts** | `themes.json` (thèmes nommés, mots-clés, taille, 5 titres d'exemple, résumé du run), `affectations.csv` (chaque article, son thème, sa probabilité), `clustering.yaml` (la config utilisée) | `themes`, `articles_themes` |
 | **Statut** | `FINISHED` ou `FAILED` | `termine`, `echec` (+ `erreur`) |
+| **Évaluation** (TD 6) | étiquettes `verdict`, `motifs`, `version`, `role` ; métrique `recale` ; paramètres `seuil_*`, `derive_*`, `evaluation_version` | `runs_themes.verdict`, `motifs`, `version`, `role` |
 
 Le run est noté en base dès son début (`en_cours`) : un run qui plante reste visible, avec son erreur. Les thèmes d'un run sont écrits en une seule transaction : en base en entier, ou pas du tout.
 
@@ -80,7 +86,7 @@ Le run est noté en base dès son début (`en_cours`) : un run qui plante reste 
 
 | Quoi | Où | Sauvegarde |
 |---|---|---|
-| Runs MLflow (paramètres, métriques, tags, registre au TD 6) | base `mlflow` de notre PostgreSQL (créée par le service `mlflow-init`) | `pg_dump` (TD 8), avec les articles et les thèmes |
+| Runs MLflow (paramètres, métriques, tags) | base `mlflow` de notre PostgreSQL (créée par le service `mlflow-init`) | `pg_dump` (TD 8), avec les articles et les thèmes |
 | Artefacts (`themes.json`, `affectations.csv`, `clustering.yaml`) | volume Docker `mlflow-data`, envoyés par le serveur (les clients n'y accèdent pas directement) | Azure Blob Storage au TD 9 |
 | Thèmes et lien vers le run | tables `runs_themes`, `themes`, `articles_themes` | `pg_dump` |
 
@@ -166,11 +172,121 @@ Pour les retrouver : `gazette themes-du-jour`, la vue `themes_du_jour`, ou l'art
 - Près d'un article sur deux est en bruit : avec `min_cluster_size` 4, un sujet couvert par moins de 4 articles n'est pas un thème. C'est voulu pour l'édition (un thème = un sujet repris par plusieurs titres), mais le seuil est à discuter.
 - Quelques mots-clés pauvres : mois (« octobre »), verbes (« devrait »), morceaux de noms (« saint », « denis ») ; à ajouter aux mots vides.
 
-## Pour le TD 6 : qu'est-ce qu'un « bon » regroupement ?
+## Évaluer sans vérité terrain (TD 6)
 
-Questions ouvertes, à trancher avec des seuils mesurables :
+Personne ne nous donne la « bonne » liste de thèmes du jour. On juge donc un regroupement de trois façons :
 
-- La silhouette mesure la séparation géométrique, pas le sens : un thème « Lyon » qui mêle football et faits divers peut avoir une bonne silhouette.
-- Quelle part de bruit est acceptable ? Trop bas : thèmes fourre-tout. Trop haut : l'édition perd des sujets.
-- Stabilité : deux runs à 30 minutes d'écart, sur presque les mêmes articles, donnent-ils les mêmes thèmes ?
-- Couverture : un vrai thème de l'actualité est-il repris par plusieurs sources (nombre de sources distinctes par thème) ?
+| Ce qu'on mesure | Comment | Ce que ça ne dit pas |
+|---|---|---|
+| Séparation des thèmes | **silhouette** (cosinus, hors bruit) | le sens : un thème « Lyon » qui mêle football et faits divers peut être bien séparé |
+| Couverture | **part de bruit** (articles sans thème) | trop bas = thèmes fourre-tout ; trop haut = l'édition perd des sujets |
+| Garde-fous de forme | **nombre de thèmes**, **part du plus gros thème** parmi les articles classés | si les thèmes sont justes |
+| Reprise par plusieurs titres | **sources par thème** (médiane), mesurée et tracée, sans seuil pour l'instant | |
+| Le sens | **relecture humaine** de 10 articles, résultat enregistré | ce n'est qu'un échantillon |
+| L'évolution | **dérive** : comparaison avec les jours précédents | la cause (actualité calme ou modèle à revoir) |
+
+Ce qu'on **ne peut pas** mesurer automatiquement : si un thème correspond à un vrai sujet d'actualité, si son nom est compréhensible, si un sujet important manque. C'est le rôle de la relecture.
+
+### Les seuils (`config/evaluation.yaml`)
+
+Choisis par l'équipe le 18/12/2026 à partir du premier run réel (406 articles, 25 thèmes, 47 % de bruit, silhouette 0,281), avec de la marge pour les jours calmes.
+
+| Verdict | Règle | Valeur | Effet |
+|---|---|---|---|
+| **recale** | articles dans la fenêtre | < 50 | le run n'écrit **pas** de thèmes ; ceux d'avant restent affichés ; une candidate recalée n'est pas promue ; tâche Airflow rouge |
+| | part de bruit | > 65 % | |
+| | silhouette | < 0,15 (ou non calculable) | |
+| | plus gros thème | > 15 % des articles classés | |
+| | nombre de thèmes | hors de 5 à 60 | |
+| **revue** (dérive) | silhouette | < 0,22 deux jours de suite | thèmes publiés ; un humain doit regarder (verdict et motif sur le run) |
+| | part de bruit | > 55 % deux jours de suite | |
+| | nombre de thèmes | à plus de 50 % de la médiane des 7 jours d'avant, deux jours de suite | |
+| | relecture | < 7 bien placés sur 10 | |
+| **accepte** | tout le reste | | thèmes publiés |
+
+« Deux jours de suite » : le run courant **et** la médiane des runs en service de la veille (jours UTC) franchissent la règle. Une seule mauvaise journée n'est pas une dérive : la presse change de sujets tous les jours. Ces règles sont vérifiées **à chaque run**, dans le pipeline (`src/gazette/evaluation.py`).
+
+Ce qui déclenche une **revue** (et éventuellement un changement de paramètres, par une PR) : un verdict `revue`, deux runs `recale` dans la même journée, ou une relecture sous le seuil. Pas de ré-entraînement automatique : HDBSCAN se réapprend déjà à chaque run, ce qu'on change ce sont ses réglages, et c'est une décision humaine.
+
+### Relecture humaine
+
+```bash
+docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette relecture tirer
+# -> relectures/relecture-AAAAMMJJ-HHMM-<run>.csv : 10 articles classés du dernier run publié
+# Ouvrir le fichier (Excel ou éditeur), remplir bien_place par oui / non, un commentaire si besoin.
+docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette relecture importer \
+    /opt/gazette/relectures/relecture-....csv --par Vy
+```
+
+Le résultat va dans la table `relectures` (qui, quand, chaque jugement), sur le run dans MLflow (métriques `relecture_bien_places`, `relecture_taille`, étiquette `relecture_par`), et le fichier rempli reste dans `relectures/` (commité). Sous 7 sur 10, le run passe en `revue`. On relit à chaque nouvelle version, et une fois par semaine.
+
+## Le registre des versions
+
+Une **version du modèle** est une configuration : `config/clustering.yaml` + `config/mots_vides_fr.txt` (modèle d'embeddings et sa révision, paramètres de HDBSCAN, nommage). HDBSCAN est réappris à chaque run : il n'y a pas d'objet entraîné à versionner, ce sont ces réglages qu'on promeut et qu'on remet en service. On a préféré une table PostgreSQL au registre de modèles de MLflow, pensé pour des modèles entraînés : le pipeline lit déjà la base, et une requête suffit.
+
+Table `versions_modele` (migration `005_evaluation.sql`) : `version`, `hash_config`, le **texte complet** des deux fichiers, `parametres`, `statut`, `run_evaluation`, `promue_le`, `par_qui`, `motif`. Statuts : `candidat` → `production` → `retiree`, ou `candidat` → `recalee`. **Une seule** version `production` (index unique). Chaque changement de statut est une ligne de `journal_versions` (qui, quand, pourquoi, quel run).
+
+**Au démarrage, le pipeline lit la version en service dans le registre**, pas dans le fichier : le fichier *propose* une version, le registre *dispose*.
+
+Quelle version tourne ce matin, et avec quels paramètres ?
+
+```sql
+SELECT version, promue_le, par_qui, motif, parametres
+FROM versions_modele WHERE statut = 'production';
+```
+
+```bash
+docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette version en-service
+docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette version liste
+docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette version journal
+```
+
+## Promotion par la CI
+
+```mermaid
+flowchart LR
+    PR["PR : clustering.yaml<br/>+ version augmentée"] --> CI["CI, job evaluation<br/>articles d'hier, vrai modèle,<br/>seuils"]
+    CI -- recalée --> X[merge bloqué]
+    CI -- acceptée --> M[merge sur main]
+    M --> P["git pull sur la machine<br/>(config/ monté dans Airflow)"]
+    P --> I["run suivant : empreinte inconnue<br/>-> inscrite « candidat »"]
+    I --> E["run candidat sur les données<br/>du moment, évalué"]
+    E -- passe --> PROD["promue « production »<br/>par pipeline, tracé au journal"]
+    E -- recalée --> R["« recalee » ; la version<br/>en service continue"]
+```
+
+1. **Changer un paramètre = une PR.** On modifie `config/clustering.yaml` (ou les mots vides) et on **augmente `version`** (la CI le vérifie). On rafraîchit le jeu d'hier : `gazette exporter-jeu` → `eval/jeu-hier.jsonl` (voir `eval/README.md` ; le dépôt est privé).
+2. **La CI évalue.** Le job `evaluation` lance `gazette evaluer` : la configuration de la PR, le vrai modèle, les articles d'hier, les seuils de `config/evaluation.yaml`. Le tableau des métriques s'affiche dans le résumé du run GitHub Actions. Recalée → job rouge → merge impossible (le job `evaluation` est un contrôle obligatoire de la protection de branche).
+3. **Le merge promeut.** Une fois la config sur la machine, le run suivant voit une empreinte inconnue : il l'inscrit comme candidate, la fait tourner sur les données du moment, et la promeut si elle passe les seuils (sinon elle est recalée et la version en service continue). Le journal garde la promotion (`par_qui` = `pipeline`, motif, run d'évaluation) ; la PR garde qui a décidé.
+
+Aujourd'hui, l'arrivée de la config sur la machine est un `git pull` ; au TD 7/9, le déploiement automatique sur la VM supprimera ce geste.
+
+Garde-fous : une version déjà connue n'est jamais réinscrite (après un retour arrière, le fichier plus récent ne revient pas tout seul) ; une version au même nom mais à l'empreinte différente est refusée (le pipeline continue avec la version en service et le signale dans son journal) ; une candidate dont le modèle n'est pas dans l'image (nouvelle révision) échoue et est recalée : changer de révision demande aussi de reconstruire l'image Airflow.
+
+## Retour arrière
+
+Revenir à la version précédente est **une commande** ; le run suivant l'utilise (pas de redémarrage) :
+
+```bash
+docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette version retour-arriere \
+    --motif "thèmes fourre-tout depuis la 2026-12-18.2" --par Vy
+# -> Retour arrière : 2026-12-18.2 -> 2026-12-17.1
+
+# Revenir à la version actuelle :
+docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette version promouvoir 2026-12-18.2 \
+    --motif "fin du test de retour arrière" --par Vy
+
+# Vérifier :
+docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette version journal -n 5
+```
+
+- La version quittée passe en `retiree`, la précédente en `production`, dans une seule transaction (jamais zéro ni deux versions en service).
+- `--motif` est obligatoire : le journal dit qui a fait quoi et pourquoi.
+- Promouvoir une version `recalee` demande `--forcer`.
+- Testé automatiquement : `tests/test_registre.py::test_retour_arriere_aller_retour` (v1 → v2 → retour à v1, le pipeline fait tourner v1 malgré le fichier v2 → retour à v2, journal vérifié).
+
+**Exécution réelle** : _à compléter après l'exercice (date, versions, sortie de `gazette version journal`)_.
+
+## Fiche modèle
+
+Voir [`docs/fiche-modele.md`](fiche-modele.md) : ce que fait le modèle, les données, les métriques, les limites connues, qui décide d'une promotion.
