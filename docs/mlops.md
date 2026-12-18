@@ -269,11 +269,11 @@ Revenir à la version précédente est **une commande** ; le run suivant l'utili
 
 ```bash
 docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette version retour-arriere \
-    --motif "thèmes fourre-tout depuis la 2026-12-18.2" --par Vy
-# -> Retour arrière : 2026-12-18.2 -> 2026-12-17.1
+    --motif "thèmes fourre-tout depuis la 2026-12-18.1" --par Vy
+# -> Retour arrière : 2026-12-18.1 -> 2026-12-17.1
 
 # Revenir à la version actuelle :
-docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette version promouvoir 2026-12-18.2 \
+docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette version promouvoir 2026-12-18.1 \
     --motif "fin du test de retour arrière" --par Vy
 
 # Vérifier :

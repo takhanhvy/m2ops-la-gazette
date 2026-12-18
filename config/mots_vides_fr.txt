@@ -130,3 +130,25 @@ photo
 photos
 direct
 abonnés
+# Ajoutés en version 2026-12-18.1 (relecture du premier run réel du TD 5) :
+# les mois, des verbes et des morceaux de noms propres qui revenaient dans les noms de thèmes.
+janvier
+février
+mars
+avril
+mai
+juin
+juillet
+août
+septembre
+octobre
+novembre
+décembre
+devrait
+devraient
+pourrait
+pourraient
+va
+vont
+saint
+sainte

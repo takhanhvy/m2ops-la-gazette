@@ -72,5 +72,6 @@ Chaque run porte son verdict (`accepte`, `revue`, `recale`) en base et dans MLfl
 | Version | En service depuis | Changement | Décidé par |
 |---|---|---|---|
 | `2026-12-17.1` | premier run du TD 6 | version initiale du TD 5 : `min_cluster_size` 4, `min_samples` 2, `eom` | Vy et Alice |
+| `2026-12-18.1` | à la promotion par le pipeline | mots vides complétés : mois, verbes (« devrait », « pourrait »…), « saint » ; mêmes paramètres HDBSCAN | Vy et Alice |
 
 L'historique complet, à jour, est dans le registre : `gazette version journal`.
