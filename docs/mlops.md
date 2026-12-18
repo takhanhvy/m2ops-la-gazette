@@ -285,7 +285,23 @@ docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette version jour
 - Promouvoir une version `recalee` demande `--forcer`.
 - Testé automatiquement : `tests/test_registre.py::test_retour_arriere_aller_retour` (v1 → v2 → retour à v1, le pipeline fait tourner v1 malgré le fichier v2 → retour à v2, journal vérifié).
 
-**Exécution réelle** : _à compléter après l'exercice (date, versions, sortie de `gazette version journal`)_.
+**Exécution réelle** : le 18/12/2026, sur le PC de Vy (heures du journal en UTC ; +1 h pour Paris).
+
+1. 11:01 : après le merge de la PR #7, le run suivant a inscrit `2026-12-18.1` (mots vides complétés), l'a évaluée sur 507 articles (verdict `accepte`, run `0b0ef2a2…`) et l'a promue ; `2026-12-17.1` est passée en `retiree`.
+2. 11:12 : `gazette version retour-arriere --motif "test du TD 6" --par Vy` a remis `2026-12-17.1` en service.
+3. 11:13 : `gazette version promouvoir 2026-12-18.1 --motif "fin du test" --par Vy` a remis la version actuelle.
+
+```text
+$ gazette version journal -n 6
+18/12/2026 11:13:13  2026-12-18.1     promotion       retiree -> production  par Vy : fin du test
+18/12/2026 11:13:13  2026-12-17.1     retrait         production -> retiree  par Vy : remplacée par 2026-12-18.1 (promotion)
+18/12/2026 11:12:34  2026-12-17.1     retour_arriere  retiree -> production  par Vy : test du TD 6
+18/12/2026 11:12:34  2026-12-18.1     retrait         production -> retiree  par Vy : remplacée par 2026-12-17.1 (retour_arriere)
+18/12/2026 11:01:13  2026-12-18.1     promotion       candidat -> production  par pipeline : évaluation accepte sur 507 articles [run 0b0ef2a2c7554b7eaff082abc651da79]
+18/12/2026 11:01:13  2026-12-17.1     retrait         production -> retiree  par pipeline : remplacée par 2026-12-18.1 (promotion)
+```
+
+Première relecture humaine, sur le run `0b0ef2a2…` (version `2026-12-18.1`) : **9 articles bien placés sur 10** (minimum 7), fichier [`relectures/relecture-20261218-1100-0b0ef2a2.csv`](../relectures/relecture-20261218-1100-0b0ef2a2.csv), relu par Claude et vérifié par Vy. Le mal placé : un portrait d'éleveur rangé dans un thème fourre-tout de faits divers (« homme · interpellé · originale ») ; à surveiller : un thème « enlèvement » qui semble mêler deux affaires.
 
 ## Fiche modèle
 
