@@ -28,6 +28,8 @@ class Settings:
     volume_min_24h: int = 30  # contrôle : articles propres attendus au minimum sur 24 h
     fraicheur_heures: float = 2  # contrôle : âge maximal de la dernière collecte réussie
     retention_jours: int = 90  # items bruts (table et fichiers) supprimés au-delà
+    # --- Thèmes du jour (TD 5) ---
+    config_themes: Path = Path("config/clustering.yaml")  # modèle et paramètres du regroupement
 
 
 def load_settings() -> Settings:
@@ -50,4 +52,5 @@ def load_settings() -> Settings:
         volume_min_24h=int(env("GAZETTE_VOLUME_MIN_24H", "30")),
         fraicheur_heures=float(env("GAZETTE_FRAICHEUR_HEURES", "2")),
         retention_jours=int(env("GAZETTE_RETENTION_JOURS", "90")),
+        config_themes=Path(env("GAZETTE_CONFIG_THEMES", "config/clustering.yaml")),
     )

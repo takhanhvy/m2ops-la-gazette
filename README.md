@@ -32,6 +32,7 @@ Chaque matin à 7 h, publier automatiquement une édition qui résume les thème
 - [Dictionnaire de données](docs/donnees.md)
 - [Qualité des données : nettoyage, règles, contrôles](docs/qualite.md)
 - [Rapports de qualité du jour](rapports/)
+- [MLOps : thèmes du jour, modèle, paramètres, runs tracés](docs/mlops.md)
 - [Contribuer](CONTRIBUTING.md)
 
 ## Lancer le projet
@@ -49,6 +50,9 @@ bin/dev
 3. lit une première source (Le Monde) et écrit ses items dans `data/premiere-source.json` (`premiere-source-1 exited with code 0`).
 4. démarre **Airflow**, qui collecte toutes les sources actives toutes les 30 minutes : les items bruts vont dans la table `articles_bruts` et en JSON dans le dossier `articles_bruts/`, et la table `sources` donne pour chacune sa dernière réussite et ses échecs. Interface : http://localhost:8080 (`admin` / `admin`). Voir [docs/collecte.md](docs/collecte.md).
 5. après chaque collecte, Airflow **nettoie** les nouveaux items (table `articles_propres`, rejets dans `rejets` avec leur règle), **contrôle** la qualité des données (alerte Discord si un fait devient faux, métriques dans `metriques/`) et réécrit le **rapport du jour** `rapports/qualite-AAAA-MM-JJ.md`. Voir [docs/qualite.md](docs/qualite.md).
+6. après chaque nettoyage, Airflow regroupe les articles des dernières 24 h en **thèmes** (tables `themes` et `articles_themes`) ; chaque run est tracé dans **MLflow** : http://localhost:5000. `docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette themes-du-jour` affiche les thèmes du jour et le run qui les a produits. Voir [docs/mlops.md](docs/mlops.md).
+
+Le premier build télécharge torch (version CPU) et le modèle d'embeddings (~500 Mo) : compter quelques minutes.
 
 PostgreSQL reste disponible sur `localhost:5432` et Airflow continue de collecter. `Ctrl+C` arrête tout ; `docker compose down -v` repart de zéro. Une autre source : `GAZETTE_SOURCE="Sud Ouest" bin/dev`. Les valeurs par défaut suffisent en local ; pour les changer, copier `.env.example` en `.env` (jamais commité).
 
@@ -76,6 +80,8 @@ gazette fetch --source "Le Monde"                # lit une source -> data/le-mon
 gazette migrate                                  # met le schéma à jour (demande DATABASE_URL)
 gazette collect                                  # un passage de collecte
 gazette etat                                     # état de chaque source (réussite, échecs, sommeil)
+gazette themes                                   # un run de thèmes (demande MLFLOW_TRACKING_URI)
+gazette themes-du-jour                           # thèmes du dernier run et le run qui les a produits
 ```
 
 Pour ajouter une dépendance : l'écrire avec sa version exacte dans `requirements.txt` (ou `requirements-dev.txt` pour un outil de dev), et dans `dependencies` de `pyproject.toml` sans version figée.
@@ -87,7 +93,9 @@ src/gazette/      code Python, organisation détaillée dans docs/architecture.m
                   (cli.py = commandes `gazette ...`, modeles.py = objets partagés,
                   sources.py = sources.csv, collecte.py = lecture d'un flux,
                   collecte_planifiee.py = passage sur toutes les sources, db.py = PostgreSQL)
+mlflow/           image du serveur MLflow (suivi des runs de thèmes, base PostgreSQL « mlflow »)
 airflow/          image Airflow et DAG (airflow/dags/collecte.py : collecte toutes les 30 min)
+config/           paramètres des thèmes (clustering.yaml : modèle, HDBSCAN, nommage ; mots vides)
 tests/            tests pytest ; tests/fixtures/ = flux enregistrés pour les tests
 docs/             cadrage, architecture, veille, stratégie CI/CD
 infra/            infrastructure en code (déploiement, supervision, Terraform à venir)

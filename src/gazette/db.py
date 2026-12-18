@@ -343,3 +343,151 @@ def purger_bruts(database_url: str, avant: datetime) -> int:
     articles_propres et rejets partent avec, par ON DELETE CASCADE)."""
     with psycopg.connect(database_url) as conn:
         return conn.execute("DELETE FROM articles_bruts WHERE recupere_le < %s", (avant,)).rowcount
+
+
+# --- Thèmes du jour (TD 5) -----------------------------------------------------------------
+
+
+def articles_fenetre(database_url: str, debut: datetime, fin: datetime) -> list[Article]:
+    """Les articles propres de la fenêtre : publiés entre debut et fin, ou, sans date de
+    publication, nettoyés dans cet intervalle. Triés par id : même entrée, même ordre."""
+    with psycopg.connect(database_url) as conn:
+        lignes = conn.execute(
+            """
+            SELECT id, source, lien, titre, titre_cle, extrait, publie_le, rubrique
+            FROM articles_propres
+            WHERE coalesce(publie_le, nettoye_le) >= %s AND coalesce(publie_le, nettoye_le) < %s
+            ORDER BY id
+            """,
+            (debut, fin),
+        ).fetchall()
+    return [Article(*ligne) for ligne in lignes]
+
+
+def lire_embeddings(
+    database_url: str, ids: list[str], modele: str, revision: str
+) -> dict[str, tuple[str, list[float]]]:
+    """Le cache : {article_id: (texte_hash, vecteur)} pour ce modèle et cette révision."""
+    if not ids:
+        return {}
+    with psycopg.connect(database_url) as conn:
+        lignes = conn.execute(
+            """
+            SELECT article_id, texte_hash, vecteur FROM embeddings
+            WHERE modele = %s AND revision = %s AND article_id = ANY(%s)
+            """,
+            (modele, revision, ids),
+        ).fetchall()
+    return {i: (h, list(v)) for i, h, v in lignes}
+
+
+def ecrire_embeddings(
+    database_url: str, modele: str, revision: str, lignes: list[tuple[str, str, list[float]]]
+) -> None:
+    """Écrit (ou remplace, si le texte a changé) des vecteurs dans le cache."""
+    with psycopg.connect(database_url) as conn, conn.cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO embeddings (article_id, modele, revision, texte_hash, dimension, vecteur)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (article_id, modele, revision) DO UPDATE
+            SET texte_hash = EXCLUDED.texte_hash, dimension = EXCLUDED.dimension,
+                vecteur = EXCLUDED.vecteur, calcule_le = now()
+            """,
+            [(i, modele, revision, h, len(v), v) for i, h, v in lignes],
+        )
+
+
+def debuter_run(database_url: str, run: dict[str, Any]) -> None:
+    """Note le run en base (statut en_cours) dès son début : un run qui plante reste visible."""
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            """
+            INSERT INTO runs_themes (run_id, debut, statut, fenetre_debut, fenetre_fin,
+                                     nb_articles, hash_entree, modele, revision, version_config,
+                                     hash_config, parametres)
+            VALUES (%(run_id)s, %(debut)s, 'en_cours', %(fenetre_debut)s, %(fenetre_fin)s,
+                    %(nb_articles)s, %(hash_entree)s, %(modele)s, %(revision)s,
+                    %(version_config)s, %(hash_config)s, %(parametres)s)
+            """,
+            {**run, "parametres": Jsonb(run["parametres"])},
+        )
+
+
+def terminer_run(
+    database_url: str,
+    run_id: str,
+    fin: datetime,
+    metriques: dict[str, float | None],
+    themes: list[tuple[int, str, list[str], int]],
+    affectations: list[tuple[str, int, float]],
+) -> dict[int, int]:
+    """Écrit les thèmes (numero, nom, mots_cles, taille) et les affectations
+    (article_id, numero ou -1 pour le bruit, probabilité), puis marque le run terminé.
+    Une seule transaction : les thèmes d'un run sont en base en entier ou pas du tout.
+    Renvoie {numero: id du thème en base}."""
+    with psycopg.connect(database_url) as conn, conn.transaction():
+        ids: dict[int, int] = {}
+        for numero, nom, mots_cles, taille in themes:
+            ligne = conn.execute(
+                """
+                INSERT INTO themes (run_id, numero, nom, mots_cles, taille)
+                VALUES (%s, %s, %s, %s, %s) RETURNING id
+                """,
+                (run_id, numero, nom, mots_cles, taille),
+            ).fetchone()
+            if ligne is None:
+                raise RuntimeError("INSERT ... RETURNING n'a renvoyé aucune ligne")
+            ids[numero] = int(ligne[0])
+        with conn.cursor() as cur:
+            cur.executemany(
+                """
+                INSERT INTO articles_themes (run_id, article_id, theme_id, probabilite)
+                VALUES (%s, %s, %s, %s)
+                """,
+                [(run_id, a, ids.get(n), p) for a, n, p in affectations],
+            )
+        conn.execute(
+            """
+            UPDATE runs_themes SET statut = 'termine', fin = %s, metriques = %s
+            WHERE run_id = %s
+            """,
+            (fin, Jsonb(metriques), run_id),
+        )
+    return ids
+
+
+def echouer_run(database_url: str, run_id: str, fin: datetime, erreur: str) -> None:
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "UPDATE runs_themes SET statut = 'echec', fin = %s, erreur = %s WHERE run_id = %s",
+            (fin, erreur[:2000], run_id),
+        )
+
+
+def themes_du_jour(database_url: str) -> tuple[dict[str, Any] | None, list[tuple[Any, ...]]]:
+    """Le dernier run terminé et ses thèmes (nom, mots-clés, taille, 3 titres d'exemple)."""
+    with psycopg.connect(database_url) as conn:
+        cur = conn.execute(
+            """
+            SELECT run_id, fin, fenetre_debut, fenetre_fin, nb_articles, modele, revision,
+                   version_config, metriques
+            FROM runs_themes WHERE statut = 'termine' ORDER BY fin DESC LIMIT 1
+            """
+        )
+        ligne = cur.fetchone()
+        if ligne is None:
+            return None, []
+        run = dict(zip([c.name for c in cur.description or []], ligne, strict=True))
+        themes = conn.execute(
+            """
+            SELECT t.nom, t.mots_cles, t.taille,
+                   (SELECT array_agg(p.titre ORDER BY at.probabilite DESC NULLS LAST, p.id)
+                    FROM articles_themes at JOIN articles_propres p ON p.id = at.article_id
+                    WHERE at.theme_id = t.id) AS titres
+            FROM themes t WHERE t.run_id = %s
+            ORDER BY t.taille DESC, t.numero
+            """,
+            (run["run_id"],),
+        ).fetchall()
+    return run, themes

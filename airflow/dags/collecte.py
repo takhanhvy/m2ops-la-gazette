@@ -1,5 +1,7 @@
 """DAG « collecte » : toutes les 30 minutes, lit les flux RSS actifs (articles_bruts), les nettoie
 (articles_propres / rejets), vérifie la qualité des données et écrit le rapport du jour.
+En parallèle des contrôles, regroupe les articles des dernières 24 h en thèmes (TD 5), run tracé
+dans MLflow.
 
 Chaque tâche appelle la commande `gazette`, installée dans l'image Airflow (airflow/Dockerfile).
 La base de La gazette est donnée par la variable d'environnement DATABASE_URL des conteneurs.
@@ -24,7 +26,7 @@ with DAG(
         "retry_delay": timedelta(minutes=2),
         "execution_timeout": timedelta(minutes=20),  # 8 sources x 3 essais au pire
     },
-    tags=["td3", "td4", "collecte", "qualite"],
+    tags=["td3", "td4", "td5", "collecte", "qualite", "themes"],
     doc_md=__doc__,
 ) as dag:
     # 1. Met le schéma de la base à jour (migrations versionnées, sans effet si déjà fait).
@@ -73,4 +75,16 @@ with DAG(
         trigger_rule="all_done",
     )
 
+    # 7. TD 5 : thèmes des dernières 24 h (vectoriser avec cache, HDBSCAN, mots-clés), écrits
+    #    dans themes / articles_themes ; le run (données, paramètres, métriques, artefacts) est
+    #    tracé dans MLflow et dans runs_themes. Lancé dès que le nettoyage a réussi, sans
+    #    attendre les contrôles : un contrôle rouge se lit dans le rapport, pas dans les thèmes.
+    themes = BashOperator(
+        task_id="themes",
+        bash_command=f"{GAZETTE} themes",
+        retries=0,  # un run en échec est tracé tel quel ; le suivant repartira de zéro
+        execution_timeout=timedelta(minutes=10),
+    )
+
     migrer >> charger_sources >> collecter >> nettoyer >> controler >> rapport
+    nettoyer >> themes

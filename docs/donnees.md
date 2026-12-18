@@ -128,6 +128,37 @@ Une ligne par item brut gardé. Clé : le même `id` que dans `articles_bruts`.
 
 Une ligne par contrôle et par passage : `verifie_le`, `nom`, `valeur` mesurée, `seuil`, `ok`, `detail` (par exemple les ids en cause).
 
+## Thèmes du jour (TD 5)
+
+Le détail (modèle, paramètres, où lire les runs) est dans [mlops.md](mlops.md).
+
+### `embeddings` : le cache des vecteurs
+
+Clé : `(article_id, modele, revision)`. `article_id` référence `articles_propres.id` (supprimé avec l'article). `texte_hash` = sha256 du texte vectorisé (titre + extrait) : s'il change, le vecteur est recalculé. `dimension` (384), `vecteur` (tableau de réels), `calcule_le`.
+
+### `runs_themes` : un run de regroupement
+
+| Champ | Type | Description |
+|---|---|---|
+| `run_id` | texte, clé | identifiant du run dans MLflow (même valeur des deux côtés) |
+| `debut`, `fin` | date | début et fin du run |
+| `statut` | texte | `en_cours`, `termine` ou `echec` |
+| `fenetre_debut`, `fenetre_fin` | date | articles publiés (ou nettoyés, sans date de publication) dans cet intervalle |
+| `nb_articles` | entier | articles en entrée |
+| `hash_entree` | texte | sha256 des (id, texte) des articles en entrée : même valeur = même entrée |
+| `modele`, `revision` | texte | modèle d'embeddings et commit Hugging Face |
+| `version_config`, `hash_config` | texte | champ `version` et empreinte de `config/clustering.yaml` (+ mots vides) |
+| `parametres`, `metriques` | JSON | paramètres du run ; nb de thèmes, taille médiane, part de bruit, silhouette, durée… |
+| `erreur` | texte | message d'erreur d'un run en échec |
+
+### `themes` et `articles_themes`
+
+`themes` : `id`, `run_id` (référence `runs_themes`), `numero` (étiquette HDBSCAN), `nom` (3 premiers mots-clés), `mots_cles` (tableau de 5 mots), `taille`.
+
+`articles_themes` : clé `(run_id, article_id)`, `theme_id` (vide = bruit : article isolé), `probabilite` (force d'appartenance donnée par HDBSCAN). Chaque run garde ses propres thèmes : on compare deux runs sans rien écraser.
+
+La vue `themes_du_jour` donne les thèmes du dernier run terminé, avec son `run_id`.
+
 ## `schema_migrations`
 
 Une ligne par migration appliquée : `version`, `nom` du fichier, `applique_le`.

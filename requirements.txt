@@ -1,4 +1,15 @@
 # Dépendances de l'application, versions figées (installées dans l'image Docker).
+# torch en version CPU seulement (pas de CUDA : ~700 Mo au lieu de plusieurs Go), depuis l'index
+# de PyTorch ; sur macOS, la version standard est déjà sans CUDA.
+--extra-index-url https://download.pytorch.org/whl/cpu
 feedparser==6.0.14
 httpx==0.29.0
 psycopg[binary]==3.3.10
+# Thèmes du jour (TD 5)
+mlflow-skinny==3.18.1
+numpy==2.5.5
+pyyaml==6.0.5
+scikit-learn==1.10.0
+sentence-transformers==6.3.0
+torch==2.15.0+cpu ; sys_platform != "darwin"
+torch==2.15.0 ; sys_platform == "darwin"

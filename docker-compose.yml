@@ -29,6 +29,11 @@ x-airflow-commun: &airflow-commun
     GAZETTE_SEUIL_TAUX_REJET: ${GAZETTE_SEUIL_TAUX_REJET:-0.8}
     GAZETTE_DOSSIER_RAPPORTS: /opt/gazette/rapports
     GAZETTE_FICHIER_METRIQUES: /opt/gazette/metriques/qualite.prom
+    # TD 5 : paramètres des thèmes (monté depuis ./config) et serveur MLflow qui trace les runs.
+    GAZETTE_CONFIG_THEMES: /opt/gazette/config/clustering.yaml
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    MLFLOW_DISABLE_TELEMETRY: "true"
+    MLFLOW_DISABLE_AGENT_HINT: "1" # pas de message d'aide de MLflow dans les journaux des tâches
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro # modifier un DAG ne demande pas de reconstruire l'image
     - ./sources.csv:/opt/gazette/sources.csv:ro # idem pour activer ou retirer une source
@@ -38,8 +43,12 @@ x-airflow-commun: &airflow-commun
     # TD 4 : rapports de qualité du jour et métriques, visibles dans le dépôt.
     - ./rapports:/opt/gazette/rapports
     - ./metriques:/opt/gazette/metriques
+    # TD 5 : changer un paramètre du regroupement ne demande pas de reconstruire l'image.
+    - ./config:/opt/gazette/config:ro
   depends_on:
     postgres:
+      condition: service_healthy
+    mlflow:
       condition: service_healthy
 
 services:
@@ -119,6 +128,58 @@ services:
       timeout: 3s
       retries: 15
 
+  # --- MLflow : suivi des runs de thèmes (TD 5) ---
+  # Interface : http://localhost:5000 (expérience « themes-du-jour »). Les runs (paramètres,
+  # métriques, registre) sont dans la base « mlflow » de notre PostgreSQL : le pg_dump les
+  # sauvegarde avec le reste. Les artefacts (themes.json, affectations.csv, clustering.yaml)
+  # sont dans le volume mlflow-data, en attendant Azure Blob (TD 9).
+
+  # Crée la base « mlflow » si elle n'existe pas (aussi sur un volume PostgreSQL déjà créé,
+  # où les scripts de db/init/ ne sont plus relancés), puis s'arrête.
+  mlflow-init:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-gazette}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-gazette_dev}
+      PGDATABASE: ${POSTGRES_DB:-gazette}
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        echo "SELECT 'CREATE DATABASE mlflow' WHERE NOT EXISTS
+        (SELECT FROM pg_database WHERE datname = 'mlflow')\gexec" | psql -v ON_ERROR_STOP=1
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  mlflow:
+    build: mlflow
+    image: la-gazette-mlflow:local
+    restart: unless-stopped
+    command: ["mlflow", "server", "--host=0.0.0.0", "--port=5000"]
+    environment:
+      # Réglages du serveur par variables d'environnement (le mot de passe reste hors de la
+      # ligne de commande). Le schéma de la base est créé et mis à jour par MLflow au démarrage.
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg://${POSTGRES_USER:-gazette}:${POSTGRES_PASSWORD:-gazette_dev}@postgres:5432/mlflow
+      MLFLOW_ARTIFACTS_DESTINATION: /mlflow/artifacts # artefacts envoyés au serveur (pas de dossier partagé)
+      # Noms d'hôte acceptés : le service vu des conteneurs Airflow, et le PC.
+      MLFLOW_SERVER_ALLOWED_HOSTS: mlflow:5000,localhost:*,127.0.0.1:*
+      MLFLOW_DISABLE_TELEMETRY: "true"
+    volumes:
+      - mlflow-data:/mlflow
+    ports:
+      - "127.0.0.1:${MLFLOW_PORT:-5000}:5000" # modifiable dans .env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    depends_on:
+      mlflow-init:
+        condition: service_completed_successfully
+
   # --- Airflow : planifie la collecte toutes les 30 min (DAG airflow/dags/collecte.py) ---
   # Interface : http://localhost:8080 (compte AIRFLOW_ADMIN_USER / AIRFLOW_ADMIN_PASSWORD, admin/admin par défaut).
 
@@ -173,3 +234,4 @@ services:
 volumes:
   pgdata:
   airflow-logs:
+  mlflow-data:

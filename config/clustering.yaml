@@ -1,0 +1,31 @@
+# Paramètres des thèmes du jour (TD 5), lus par `gazette themes`.
+# Tout changement de ce fichier change son empreinte (hash_config), tracée dans chaque run :
+# augmenter aussi « version » pour que le changement soit lisible dans MLflow et dans runs_themes.
+version: "2026-12-17.1"
+
+# Fenêtre de données : les articles propres publiés dans les dernières N heures
+# (date de nettoyage si le flux ne donne pas de date de publication).
+fenetre_heures: 24
+
+embeddings:
+  # Modèle multilingue léger (384 dimensions), sur CPU. Figé par sa révision : le commit du
+  # dépôt Hugging Face. Changer de révision = nouveaux vecteurs (le cache est par révision).
+  modele: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+  revision: e8f8c211226b894fcb81acc59f3b34ba3efd5f42
+  # Texte vectorisé : titre + ". " + extrait (borné à 300 caractères au nettoyage).
+  taille_lot: 64
+
+regroupement:
+  # HDBSCAN (scikit-learn) : trouve seul le nombre de thèmes, laisse les articles isolés en bruit.
+  # Vecteurs normalisés + distance euclidienne : même classement que la distance cosinus.
+  algorithme: hdbscan
+  min_cluster_size: 4      # taille minimale d'un thème
+  min_samples: 2           # plus grand = plus prudent, plus d'articles en bruit
+  cluster_selection_method: eom   # eom : thèmes de tailles variées ; leaf : plus petits et plus nombreux
+  cluster_selection_epsilon: 0.0
+
+nommage:
+  # c-TF-IDF : les mots fréquents dans un thème et rares dans les autres.
+  nb_mots_cles: 5
+  nb_mots_nom: 3           # le nom du thème = ses 3 premiers mots-clés
+  mots_vides: mots_vides_fr.txt   # chemin relatif à ce fichier

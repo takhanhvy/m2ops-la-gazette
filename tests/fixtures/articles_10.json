@@ -1,0 +1,12 @@
+[
+  {"id": "a01", "source": "Le Monde", "titre": "Budget 2027 : l'Assemblée adopte le projet de loi de finances", "extrait": "Les députés ont voté le budget de l'État, malgré un déficit public toujours élevé."},
+  {"id": "a02", "source": "Le Figaro", "titre": "Loi de finances : le budget 2027 adopté de justesse à l'Assemblée", "extrait": "Le gouvernement fait passer son budget, le déficit reste au cœur des débats."},
+  {"id": "a03", "source": "Libération", "titre": "Budget : ce que contient la loi de finances votée par les députés", "extrait": "Impôts, déficit, dépenses : le budget 2027 adopté à l'Assemblée nationale."},
+  {"id": "a04", "source": "La Croix", "titre": "Déficit public : le budget 2027 suffira-t-il ?", "extrait": "Les économistes doutent que la loi de finances réduise le déficit de l'État."},
+  {"id": "a05", "source": "Sud Ouest", "titre": "Tempête : des milliers de foyers privés d'électricité", "extrait": "La tempête a balayé la côte atlantique, avec des rafales à 150 km/h."},
+  {"id": "a06", "source": "La Dépêche du Midi", "titre": "Tempête : rafales record et foyers sans électricité dans le Sud-Ouest", "extrait": "Les pompiers multiplient les interventions après le passage de la tempête."},
+  {"id": "a07", "source": "Le Progrès", "titre": "Après la tempête, le rétablissement de l'électricité prendra plusieurs jours", "extrait": "Enedis mobilise ses équipes, des foyers restent privés de courant après la tempête."},
+  {"id": "a08", "source": "L'Est Républicain", "titre": "Tempête : vigilance orange levée, les rafales faiblissent", "extrait": "La tempête s'éloigne vers l'est, les foyers retrouvent peu à peu l'électricité."},
+  {"id": "a09", "source": "Le Monde", "titre": "Prix Goncourt : une romancière de 31 ans couronnée", "extrait": "Le jury a récompensé un premier roman consacré à l'exil."},
+  {"id": "a10", "source": "Le Figaro", "titre": "Ligue des champions : Lyon s'impose face au Bayern", "extrait": "Les Lyonnais ont arraché la victoire en fin de match."}
+]
