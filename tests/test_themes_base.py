@@ -1,17 +1,14 @@
 """Un run de thèmes sur une vraie base : fenêtre, cache des vecteurs, tables, traçage."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import psycopg
 import pytest
 
 from gazette import db, themes
-from gazette.modeles import ArticleBrut, Passage
-from gazette.sources import lire_sources
-from tests.conftest import RACINE
+from tests.conftest import MAINTENANT, RACINE
 from tests.outils_themes import FauxEncodeur, FauxSuivi, articles_10
 
-MAINTENANT = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
 pytestmark = pytest.mark.integration
 
 
@@ -20,30 +17,6 @@ def config():
     c = themes.charger_config(RACINE / "config" / "clustering.yaml")
     # Sur dix articles, des thèmes d'au moins 3 articles.
     return themes.Config(**{**c.__dict__, "regroupement": themes.ParamsRegroupement(3, 2)})
-
-
-@pytest.fixture
-def base(base_vide):
-    """Les 10 articles dans articles_propres, publiés il y a 2 h, plus un article trop ancien."""
-    url = base_vide
-    db.charger_sources(url, lire_sources(RACINE / "sources.csv"))
-    articles = articles_10(publie_le=MAINTENANT - timedelta(hours=2))
-    vieux = articles_10(publie_le=MAINTENANT - timedelta(hours=30))[0]
-    vieux = vieux.__class__(**{**vieux.__dict__, "id": "vieux", "lien": "https://exemple.fr/vieux"})
-    tous = [*articles, vieux]
-    for source in {a.source for a in tous}:
-        bruts = [
-            ArticleBrut(
-                a.id, a.source, a.lien, a.titre, a.extrait, a.publie_le, MAINTENANT, None, {}
-            )
-            for a in tous
-            if a.source == source
-        ]
-        db.enregistrer_passage(
-            url, Passage(source=source, debut=MAINTENANT, fin=MAINTENANT, statut="ok"), bruts
-        )
-    db.enregistrer_nettoyage(url, MAINTENANT, MAINTENANT, "test", tous, [])
-    return url
 
 
 def test_run_complet(base, config):

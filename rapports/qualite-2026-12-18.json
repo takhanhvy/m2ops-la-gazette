@@ -1,0 +1,186 @@
+{
+  "jour": "2026-12-18",
+  "genere_le": "2026-12-18T10:34:08+00:00",
+  "entres": 288,
+  "gardes": 265,
+  "rejetes": 23,
+  "par_source": [
+    {
+      "source": "L'Est Républicain",
+      "entres": 24,
+      "gardes": 23,
+      "rejetes": 1,
+      "regle_principale": "R01_titre_invalide"
+    },
+    {
+      "source": "La Croix",
+      "entres": 35,
+      "gardes": 35,
+      "rejetes": 0,
+      "regle_principale": null
+    },
+    {
+      "source": "La Dépêche du Midi",
+      "entres": 73,
+      "gardes": 72,
+      "rejetes": 1,
+      "regle_principale": "R07_jeux_concours"
+    },
+    {
+      "source": "Le Figaro",
+      "entres": 22,
+      "gardes": 21,
+      "rejetes": 1,
+      "regle_principale": "R12_question_sans_resume"
+    },
+    {
+      "source": "Le Monde",
+      "entres": 30,
+      "gardes": 29,
+      "rejetes": 1,
+      "regle_principale": "R14_doublon_proche"
+    },
+    {
+      "source": "Le Progrès",
+      "entres": 23,
+      "gardes": 14,
+      "rejetes": 9,
+      "regle_principale": "R13_doublon_exact"
+    },
+    {
+      "source": "Libération",
+      "entres": 49,
+      "gardes": 43,
+      "rejetes": 6,
+      "regle_principale": "R09_conso_lifestyle"
+    },
+    {
+      "source": "Sud Ouest",
+      "entres": 32,
+      "gardes": 28,
+      "rejetes": 4,
+      "regle_principale": "R14_doublon_proche"
+    }
+  ],
+  "par_regle": [
+    {
+      "regle": "R13_doublon_exact",
+      "rejetes": 8
+    },
+    {
+      "regle": "R14_doublon_proche",
+      "rejetes": 5
+    },
+    {
+      "regle": "R09_conso_lifestyle",
+      "rejetes": 3
+    },
+    {
+      "regle": "R01_titre_invalide",
+      "rejetes": 2
+    },
+    {
+      "regle": "R10_agenda_recap",
+      "rejetes": 2
+    },
+    {
+      "regle": "R07_jeux_concours",
+      "rejetes": 1
+    },
+    {
+      "regle": "R11_galerie",
+      "rejetes": 1
+    },
+    {
+      "regle": "R12_question_sans_resume",
+      "rejetes": 1
+    }
+  ],
+  "top5": [
+    {
+      "regle": "R13_doublon_exact",
+      "source": "Le Progrès",
+      "rejetes": 8,
+      "exemple": "Présidentielle 2027. « Je sens la colère contre la désunion de notre camp » : à droite, le soutien à David Lisnard se cristallise",
+      "detail": "même chemin /politique/2026/12/18/je-sens-la-colere-contre-la-desunion-de-notre-camp-a-droi…"
+    },
+    {
+      "regle": "R09_conso_lifestyle",
+      "source": "Libération",
+      "rejetes": 3,
+      "exemple": "Café tranquille, The Kursaal, Un ami... Nos dix coffee-shops préférés à Paris",
+      "detail": "lien : « /lifestyle/ »"
+    },
+    {
+      "regle": "R14_doublon_proche",
+      "source": "Sud Ouest",
+      "rejetes": 3,
+      "exemple": "Meurtre de Thomas à Crépol : la circonstance aggravante de racisme anti-Blancs validée par la justice",
+      "detail": "Jaccard 0.86"
+    },
+    {
+      "regle": "R10_agenda_recap",
+      "source": "Libération",
+      "rejetes": 2,
+      "exemple": "Budget 2027, manifestations du 19 décembre, affaire Epstein… L’actu de ce vendredi 18 décembre au matin",
+      "detail": "titre : « L’actu de ce »"
+    },
+    {
+      "regle": "R01_titre_invalide",
+      "source": "L'Est Républicain",
+      "rejetes": 1,
+      "exemple": "Vidéo. $content.TitleNoTags",
+      "detail": "gabarit non rempli : « $content. »"
+    }
+  ],
+  "controles": [
+    {
+      "nom": "aucun_doublon_de_lien",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "aucun_titre_vide",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "aucune_date_future",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "extrait_borne",
+      "ok": true,
+      "valeur": 300.0,
+      "seuil": 300.0
+    },
+    {
+      "nom": "fraicheur_collecte_h",
+      "ok": true,
+      "valeur": 0.0011627938888888888,
+      "seuil": 2.0
+    },
+    {
+      "nom": "taux_rejet_max_par_source",
+      "ok": true,
+      "valeur": 0.40625,
+      "seuil": 0.8
+    },
+    {
+      "nom": "tout_brut_traite",
+      "ok": true,
+      "valeur": 0.0,
+      "seuil": 0.0
+    },
+    {
+      "nom": "volume_24h",
+      "ok": true,
+      "valeur": 699.0,
+      "seuil": 30.0
+    }
+  ]
+}

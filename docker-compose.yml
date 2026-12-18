@@ -31,6 +31,11 @@ x-airflow-commun: &airflow-commun
     GAZETTE_FICHIER_METRIQUES: /opt/gazette/metriques/qualite.prom
     # TD 5 : paramètres des thèmes (monté depuis ./config) et serveur MLflow qui trace les runs.
     GAZETTE_CONFIG_THEMES: /opt/gazette/config/clustering.yaml
+    # TD 6 : seuils de l'évaluation, jeu « hier » pour la CI, échantillons à relire.
+    GAZETTE_CONFIG_EVALUATION: /opt/gazette/config/evaluation.yaml
+    GAZETTE_JEU_EVALUATION: /opt/gazette/eval/jeu-hier.jsonl
+    GAZETTE_DOSSIER_RELECTURES: /opt/gazette/relectures
+    GAZETTE_OPERATEUR: ${GAZETTE_OPERATEUR:-inconnu} # qui lance les commandes du registre
     MLFLOW_TRACKING_URI: http://mlflow:5000
     MLFLOW_DISABLE_TELEMETRY: "true"
     MLFLOW_DISABLE_AGENT_HINT: "1" # pas de message d'aide de MLflow dans les journaux des tâches
@@ -45,6 +50,9 @@ x-airflow-commun: &airflow-commun
     - ./metriques:/opt/gazette/metriques
     # TD 5 : changer un paramètre du regroupement ne demande pas de reconstruire l'image.
     - ./config:/opt/gazette/config:ro
+    # TD 6 : jeu d'évaluation exporté pour la CI et relectures, écrits dans le dépôt.
+    - ./eval:/opt/gazette/eval
+    - ./relectures:/opt/gazette/relectures
   depends_on:
     postgres:
       condition: service_healthy

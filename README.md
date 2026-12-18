@@ -32,7 +32,8 @@ Chaque matin à 7 h, publier automatiquement une édition qui résume les thème
 - [Dictionnaire de données](docs/donnees.md)
 - [Qualité des données : nettoyage, règles, contrôles](docs/qualite.md)
 - [Rapports de qualité du jour](rapports/)
-- [MLOps : thèmes du jour, modèle, paramètres, runs tracés](docs/mlops.md)
+- [MLOps : thèmes du jour, runs tracés, évaluation, registre, promotion, retour arrière](docs/mlops.md)
+- [Fiche modèle](docs/fiche-modele.md)
 - [Contribuer](CONTRIBUTING.md)
 
 ## Lancer le projet
@@ -51,6 +52,7 @@ bin/dev
 4. démarre **Airflow**, qui collecte toutes les sources actives toutes les 30 minutes : les items bruts vont dans la table `articles_bruts` et en JSON dans le dossier `articles_bruts/`, et la table `sources` donne pour chacune sa dernière réussite et ses échecs. Interface : http://localhost:8080 (`admin` / `admin`). Voir [docs/collecte.md](docs/collecte.md).
 5. après chaque collecte, Airflow **nettoie** les nouveaux items (table `articles_propres`, rejets dans `rejets` avec leur règle), **contrôle** la qualité des données (alerte Discord si un fait devient faux, métriques dans `metriques/`) et réécrit le **rapport du jour** `rapports/qualite-AAAA-MM-JJ.md`. Voir [docs/qualite.md](docs/qualite.md).
 6. après chaque nettoyage, Airflow regroupe les articles des dernières 24 h en **thèmes** (tables `themes` et `articles_themes`) ; chaque run est tracé dans **MLflow** : http://localhost:5000. `docker compose exec airflow-scheduler /opt/gazette/venv/bin/gazette themes-du-jour` affiche les thèmes du jour et le run qui les a produits. Voir [docs/mlops.md](docs/mlops.md).
+7. chaque run est **évalué** par les seuils de `config/evaluation.yaml` (un run recalé ne remplace pas les thèmes affichés) ; la version du modèle en service est lue dans le **registre** (`gazette version en-service`), une nouvelle configuration mergée est évaluée puis promue, et `gazette version retour-arriere` remet la précédente. Voir [docs/mlops.md](docs/mlops.md#le-registre-des-versions) et la [fiche modèle](docs/fiche-modele.md).
 
 Le premier build télécharge torch (version CPU) et le modèle d'embeddings (~500 Mo) : compter quelques minutes.
 

@@ -405,12 +405,17 @@ def debuter_run(database_url: str, run: dict[str, Any]) -> None:
             """
             INSERT INTO runs_themes (run_id, debut, statut, fenetre_debut, fenetre_fin,
                                      nb_articles, hash_entree, modele, revision, version_config,
-                                     hash_config, parametres)
+                                     hash_config, parametres, version, role)
             VALUES (%(run_id)s, %(debut)s, 'en_cours', %(fenetre_debut)s, %(fenetre_fin)s,
                     %(nb_articles)s, %(hash_entree)s, %(modele)s, %(revision)s,
-                    %(version_config)s, %(hash_config)s, %(parametres)s)
+                    %(version_config)s, %(hash_config)s, %(parametres)s, %(version)s, %(role)s)
             """,
-            {**run, "parametres": Jsonb(run["parametres"])},
+            {
+                "version": run["version_config"],
+                "role": "production",
+                **run,
+                "parametres": Jsonb(run["parametres"]),
+            },
         )
 
 
@@ -421,9 +426,12 @@ def terminer_run(
     metriques: dict[str, float | None],
     themes: list[tuple[int, str, list[str], int]],
     affectations: list[tuple[str, int, float]],
+    verdict: str | None = None,
+    motifs: list[str] | None = None,
 ) -> dict[int, int]:
     """Écrit les thèmes (numero, nom, mots_cles, taille) et les affectations
-    (article_id, numero ou -1 pour le bruit, probabilité), puis marque le run terminé.
+    (article_id, numero ou -1 pour le bruit, probabilité), puis marque le run terminé avec le
+    verdict de son évaluation (TD 6). Un run recalé est appelé sans thèmes ni affectations.
     Une seule transaction : les thèmes d'un run sont en base en entier ou pas du tout.
     Renvoie {numero: id du thème en base}."""
     with psycopg.connect(database_url) as conn, conn.transaction():
@@ -449,10 +457,11 @@ def terminer_run(
             )
         conn.execute(
             """
-            UPDATE runs_themes SET statut = 'termine', fin = %s, metriques = %s
+            UPDATE runs_themes
+            SET statut = 'termine', fin = %s, metriques = %s, verdict = %s, motifs = %s
             WHERE run_id = %s
             """,
-            (fin, Jsonb(metriques), run_id),
+            (fin, Jsonb(metriques), verdict, Jsonb(motifs or []), run_id),
         )
     return ids
 
@@ -466,13 +475,15 @@ def echouer_run(database_url: str, run_id: str, fin: datetime, erreur: str) -> N
 
 
 def themes_du_jour(database_url: str) -> tuple[dict[str, Any] | None, list[tuple[Any, ...]]]:
-    """Le dernier run terminé et ses thèmes (nom, mots-clés, taille, 3 titres d'exemple)."""
+    """Le dernier run terminé et non recalé, et ses thèmes (nom, mots-clés, taille, titres)."""
     with psycopg.connect(database_url) as conn:
         cur = conn.execute(
             """
             SELECT run_id, fin, fenetre_debut, fenetre_fin, nb_articles, modele, revision,
-                   version_config, metriques
-            FROM runs_themes WHERE statut = 'termine' ORDER BY fin DESC LIMIT 1
+                   version_config, metriques, verdict, motifs
+            FROM runs_themes
+            WHERE statut = 'termine' AND verdict IS DISTINCT FROM 'recale'
+            ORDER BY fin DESC LIMIT 1
             """
         )
         ligne = cur.fetchone()
@@ -491,3 +502,96 @@ def themes_du_jour(database_url: str) -> tuple[dict[str, Any] | None, list[tuple
             (run["run_id"],),
         ).fetchall()
     return run, themes
+
+
+# --- Évaluation (TD 6) -------------------------------------------------------------------------
+
+
+def historique_production(
+    database_url: str, avant: datetime, jours: int = 31
+) -> list[tuple[Any, dict[str, Any]]]:
+    """(jour UTC, métriques) des runs en service terminés des `jours` jours précédant le jour
+    de `avant` (ce jour exclu) : la base de la règle de dérive."""
+    with psycopg.connect(database_url) as conn:
+        lignes = conn.execute(
+            """
+            SELECT (fin AT TIME ZONE 'UTC')::date AS jour, metriques
+            FROM runs_themes
+            WHERE statut = 'termine' AND role = 'production' AND metriques IS NOT NULL
+              AND fin < date_trunc('day', %(avant)s AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+              AND fin >= (date_trunc('day', %(avant)s AT TIME ZONE 'UTC')
+                          - make_interval(days => %(jours)s)) AT TIME ZONE 'UTC'
+            ORDER BY fin
+            """,
+            {"avant": avant, "jours": jours},
+        ).fetchall()
+    return [(jour, m) for jour, m in lignes]
+
+
+def run_publie(database_url: str, run_id: str | None = None) -> dict[str, Any] | None:
+    """Un run terminé et non recalé (le dernier si run_id est None)."""
+    with psycopg.connect(database_url) as conn:
+        cur = conn.execute(
+            """
+            SELECT run_id, fin, version, verdict, motifs FROM runs_themes
+            WHERE statut = 'termine' AND verdict IS DISTINCT FROM 'recale'
+              AND (%(run_id)s::text IS NULL OR run_id = %(run_id)s)
+            ORDER BY fin DESC LIMIT 1
+            """,
+            {"run_id": run_id},
+        )
+        ligne = cur.fetchone()
+        if ligne is None:
+            return None
+        return dict(zip([c.name for c in cur.description or []], ligne, strict=True))
+
+
+def articles_classes(database_url: str, run_id: str) -> list[tuple[Any, ...]]:
+    """(article_id, source, titre, nom du thème, mots-clés) des articles classés d'un run."""
+    with psycopg.connect(database_url) as conn:
+        return conn.execute(
+            """
+            SELECT p.id, p.source, p.titre, t.nom, t.mots_cles
+            FROM articles_themes at
+            JOIN themes t ON t.id = at.theme_id
+            JOIN articles_propres p ON p.id = at.article_id
+            WHERE at.run_id = %s
+            ORDER BY p.id
+            """,
+            (run_id,),
+        ).fetchall()
+
+
+def enregistrer_relecture(
+    database_url: str,
+    run_id: str,
+    lignes: list[tuple[str, str, bool, str | None]],
+    relu_par: str,
+    motif_revue: str | None,
+) -> None:
+    """Écrit les jugements (article_id, thème, bien placé, commentaire). Si la relecture est
+    sous le seuil, le run passe en « revue » avec ce motif (un run recalé le reste)."""
+    with psycopg.connect(database_url) as conn, conn.transaction():
+        with conn.cursor() as cur:
+            cur.executemany(
+                """
+                INSERT INTO relectures (run_id, article_id, theme, bien_place, commentaire,
+                                        relu_par)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (run_id, article_id) DO UPDATE
+                SET theme = EXCLUDED.theme, bien_place = EXCLUDED.bien_place,
+                    commentaire = EXCLUDED.commentaire, relu_par = EXCLUDED.relu_par,
+                    relu_le = now()
+                """,
+                [(run_id, a, t, b, c, relu_par) for a, t, b, c in lignes],
+            )
+        if motif_revue:
+            conn.execute(
+                """
+                UPDATE runs_themes
+                SET verdict = CASE WHEN verdict = 'recale' THEN verdict ELSE 'revue' END,
+                    motifs = motifs || to_jsonb(%s::text)
+                WHERE run_id = %s
+                """,
+                (motif_revue, run_id),
+            )

@@ -39,6 +39,10 @@ class Suivi(Protocol):
 
     def terminer(self, reussi: bool) -> None: ...
 
+    def annoter(self, run_id: str, metriques: dict[str, float], etiquettes: dict[str, str]) -> None:
+        """Ajoute des métriques et des étiquettes à un run déjà terminé (relecture, TD 6)."""
+        ...
+
 
 class SuiviMlflow:
     def __init__(self, tracking_uri: str | None = None, experience: str = EXPERIENCE) -> None:
@@ -73,3 +77,10 @@ class SuiviMlflow:
 
     def terminer(self, reussi: bool) -> None:
         self._mlflow.end_run(status="FINISHED" if reussi else "FAILED")
+
+    def annoter(self, run_id: str, metriques: dict[str, float], etiquettes: dict[str, str]) -> None:
+        client = self._mlflow.MlflowClient()
+        for cle, valeur in metriques.items():
+            client.log_metric(run_id, cle, valeur)
+        for cle, texte in etiquettes.items():
+            client.set_tag(run_id, cle, texte)

@@ -127,7 +127,13 @@ flowchart TD
     cli --> controles["controles.py<br/>faits SQL, métriques, alerte Discord"]
     cli --> rapport["rapport.py<br/>rapport de qualité du jour"]
     regles --> modeles
-    cli --> themes["themes.py + config/clustering.yaml<br/>un run : fenêtre 24 h, HDBSCAN,<br/>mots-clés c-TF-IDF, métriques"]
+    cli --> deploiement["deploiement.py<br/>inscrire, évaluer, promouvoir,<br/>faire tourner la version en service"]
+    deploiement --> registre["registre.py<br/>versions_modele, journal,<br/>promotion, retour arrière"]
+    deploiement --> themes["themes.py + config/clustering.yaml<br/>un run : fenêtre 24 h, HDBSCAN,<br/>mots-clés c-TF-IDF, métriques"]
+    themes --> evaluation["evaluation.py + config/evaluation.yaml<br/>seuils, dérive, verdict"]
+    cli --> relecture["relecture.py<br/>échantillon relu par un humain"]
+    registre --> db
+    relecture --> db
     themes --> embeddings["embeddings.py<br/>titre + extrait -> vecteur,<br/>cache dans la table embeddings"]
     themes --> suivi["suivi.py<br/>traçage du run dans MLflow"]
     themes --> db
@@ -136,5 +142,5 @@ flowchart TD
 
 - `cli.py` est le seul point d'entrée : Airflow lance les mêmes commandes qu'un membre dans son terminal. Airflow n'importe pas notre code (il vit dans son propre venv dans l'image), et le code de sortie de la commande donne la couleur de la tâche.
 - Les dépendances vont dans un seul sens, de haut en bas : `modeles.py` n'importe rien du projet, et la base (`db.py`) ne dépend pas du code de collecte.
-- Le nettoyage (TD 4) suit ce schéma : un module, une commande `gazette nettoyer`, une tâche du DAG. Le regroupement (TD 5) aussi : `gazette themes`, tâche `themes`. La publication fera de même.
+- Le nettoyage (TD 4) suit ce schéma : un module, une commande `gazette nettoyer`, une tâche du DAG. Le regroupement (TD 5) aussi : `gazette themes`, tâche `themes` ; au TD 6, la même commande lit la version en service dans le registre et évalue chaque run. La publication fera de même.
 

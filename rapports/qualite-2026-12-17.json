@@ -1,63 +1,63 @@
 {
   "jour": "2026-12-17",
-  "genere_le": "2026-12-17T16:00:32+00:00",
-  "entres": 440,
-  "gardes": 405,
-  "rejetes": 35,
+  "genere_le": "2026-12-17T16:30:30+00:00",
+  "entres": 476,
+  "gardes": 434,
+  "rejetes": 42,
   "par_source": [
     {
       "source": "L'Est Républicain",
-      "entres": 32,
-      "gardes": 29,
+      "entres": 39,
+      "gardes": 36,
       "rejetes": 3,
       "regle_principale": "R01_titre_invalide"
     },
     {
       "source": "La Croix",
-      "entres": 48,
-      "gardes": 47,
-      "rejetes": 1,
+      "entres": 51,
+      "gardes": 49,
+      "rejetes": 2,
       "regle_principale": "R05_horoscope_rituel"
     },
     {
       "source": "La Dépêche du Midi",
-      "entres": 114,
-      "gardes": 112,
+      "entres": 118,
+      "gardes": 116,
       "rejetes": 2,
       "regle_principale": "R06_programme_tv"
     },
     {
       "source": "Le Figaro",
-      "entres": 43,
-      "gardes": 41,
-      "rejetes": 2,
+      "entres": 46,
+      "gardes": 43,
+      "rejetes": 3,
       "regle_principale": "R09_conso_lifestyle"
     },
     {
       "source": "Le Monde",
-      "entres": 61,
-      "gardes": 59,
+      "entres": 63,
+      "gardes": 61,
       "rejetes": 2,
       "regle_principale": "R14_doublon_proche"
     },
     {
       "source": "Le Progrès",
-      "entres": 35,
-      "gardes": 22,
-      "rejetes": 13,
+      "entres": 41,
+      "gardes": 24,
+      "rejetes": 17,
       "regle_principale": "R13_doublon_exact"
     },
     {
       "source": "Libération",
-      "entres": 61,
-      "gardes": 51,
-      "rejetes": 10,
+      "entres": 65,
+      "gardes": 54,
+      "rejetes": 11,
       "regle_principale": "R09_conso_lifestyle"
     },
     {
       "source": "Sud Ouest",
-      "entres": 46,
-      "gardes": 44,
+      "entres": 53,
+      "gardes": 51,
       "rejetes": 2,
       "regle_principale": "R14_doublon_proche"
     }
@@ -65,11 +65,11 @@
   "par_regle": [
     {
       "regle": "R13_doublon_exact",
-      "rejetes": 13
+      "rejetes": 18
     },
     {
       "regle": "R14_doublon_proche",
-      "rejetes": 7
+      "rejetes": 9
     },
     {
       "regle": "R09_conso_lifestyle",
@@ -108,7 +108,7 @@
     {
       "regle": "R13_doublon_exact",
       "source": "Le Progrès",
-      "rejetes": 11,
+      "rejetes": 15,
       "exemple": "Belgique. Face à la crise politique, le Premier ministre ouvre la voie à des élections anticipées",
       "detail": "même chemin /politique/2026/12/17/face-a-la-crise-politique-le-premier-ministre-ouvre-la-vo…"
     },
@@ -169,13 +169,13 @@
     {
       "nom": "fraicheur_collecte_h",
       "ok": true,
-      "valeur": 0.0009881244444444445,
+      "valeur": 0.0014069019444444444,
       "seuil": 2.0
     },
     {
       "nom": "taux_rejet_max_par_source",
       "ok": true,
-      "valeur": 0.34782608695652173,
+      "valeur": 0.4146341463414634,
       "seuil": 0.8
     },
     {
@@ -187,7 +187,7 @@
     {
       "nom": "volume_24h",
       "ok": true,
-      "valeur": 823.0,
+      "valeur": 434.0,
       "seuil": 30.0
     }
   ]
