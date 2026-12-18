@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -99,7 +100,7 @@ EVALUATION = ConfigEvaluation(
 
 
 def config(version: str, min_cluster_size: int = 3) -> themes.Config:
-    texte = YAML.replace('version: "2026-12-17.1"', f'version: "{version}"').replace(
+    texte = re.sub(r'^version: ".*"$', f'version: "{version}"', YAML, flags=re.M).replace(
         "min_cluster_size: 4", f"min_cluster_size: {min_cluster_size}"
     )
     return themes.config_depuis_textes(texte, MOTS, f"test:{version}")

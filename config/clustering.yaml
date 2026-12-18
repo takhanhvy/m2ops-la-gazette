@@ -1,7 +1,7 @@
 # Paramètres des thèmes du jour (TD 5), lus par `gazette themes`.
 # Tout changement de ce fichier change son empreinte (hash_config), tracée dans chaque run :
 # augmenter aussi « version » pour que le changement soit lisible dans MLflow et dans runs_themes.
-version: "2026-12-17.1"
+version: "2026-12-18.1"
 
 # Fenêtre de données : les articles propres publiés dans les dernières N heures
 # (date de nettoyage si le flux ne donne pas de date de publication).
