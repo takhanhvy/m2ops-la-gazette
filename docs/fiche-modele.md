@@ -5,7 +5,7 @@ Fiche à tenir à jour à chaque nouvelle version en service. Détails technique
 | | |
 |---|---|
 | **Nom** | Thèmes du jour de La gazette |
-| **Version en service** | lue dans le registre : `gazette version en-service` (ou la requête SQL de [mlops.md](mlops.md#le-registre-des-versions)). Au 18/12/2026 : `2026-12-17.1` |
+| **Version en service** | lue dans le registre : `gazette version en-service` (ou la requête SQL de [mlops.md](mlops.md#le-registre-des-versions)). Au 18/12/2026 : `2026-12-18.1` |
 | **Responsables** | Vy et Alice |
 | **Dernière mise à jour de la fiche** | 18/12/2026 |
 
@@ -43,7 +43,7 @@ Il n'y a pas de « bonne réponse » de référence : on juge le regroupement su
 | Silhouette (cosinus, hors bruit) | 0,281 | < 0,15 | < 0,22 |
 | Part du plus gros thème | à mesurer | > 15 % des articles classés | |
 | Sources par thème (médiane) | à mesurer | (suivie, sans seuil) | |
-| Relecture humaine | à faire | | < 7 articles bien placés sur 10 |
+| Relecture humaine | 9/10 (18/12/2026, version `2026-12-18.1`) | | < 7 articles bien placés sur 10 |
 
 Chaque run porte son verdict (`accepte`, `revue`, `recale`) en base et dans MLflow. Un run recalé ne remplace pas les thèmes affichés.
 
@@ -72,6 +72,6 @@ Chaque run porte son verdict (`accepte`, `revue`, `recale`) en base et dans MLfl
 | Version | En service depuis | Changement | Décidé par |
 |---|---|---|---|
 | `2026-12-17.1` | premier run du TD 6 | version initiale du TD 5 : `min_cluster_size` 4, `min_samples` 2, `eom` | Vy et Alice |
-| `2026-12-18.1` | à la promotion par le pipeline | mots vides complétés : mois, verbes (« devrait », « pourrait »…), « saint » ; mêmes paramètres HDBSCAN | Vy et Alice |
+| `2026-12-18.1` | 18/12/2026 12:01 (promue par le pipeline après la PR #7 ; retour arrière testé à 12:12, remise à 12:13) | mots vides complétés : mois, verbes (« devrait », « pourrait »…), « saint » ; mêmes paramètres HDBSCAN | Vy et Alice |
 
 L'historique complet, à jour, est dans le registre : `gazette version journal`.
